@@ -18,6 +18,11 @@ More from Deadspan Arcade: [Deadspan](https://curtisrobertrc-droid.github.io/dea
 - Telegram Stars: fixed coin packs (`op_coins_5k`, `op_coins_15k`) via the shared Deadspan Worker (see the Deadspan repo, `backend/` and `docs/AUTOMATION-PLAN.md`). These SKUs are already in the Worker's `PRODUCTS`, and credits are kept per game.
 - No token, no paid random rewards, no paid-entry prizes.
 
+## Y8 build
+The root `index.html` is the GitHub Pages / Telegram / itch.io / Kongregate build. It does not load the Y8 SDK and does not request ads (the Kongregate submission has no third-party ads).
+
+`python3 tools/build_y8.py` writes `dist/y8/` and `dist/deadspan-outpost-y8.zip` with `index.html` at the zip root. That copy sets `window.PORTAL = 'y8'` and loads `https://cdn.y8.com/minimal-sdk/2-0/y8.min.js`. Ads (interstitial between waves and at game over, rewarded on the existing double-coins / rebuild-wall / daily-double buttons) run only in that build. Gameplay pauses and the synth mutes inside the SDK's before-ad callback, and resumes in the after-ad callback.
+
 ## Dev
 - `?bot=1` self-play bot (auto deploy, merge, pick perks), used for balancing, screenshots and clips. `?devads=1` previews ad buttons with a fake ad.
 - Balance (phone-size viewport, bot that buys upgrades with its coins, up to 10 tries per night): a fast bot clears nights 1–17 at the first attempt, needs 6 tries on boss night 18 and stalls at boss night 21. A slower, human-paced bot (1.5 s reactions, ignores supply drops) starts losing wall around night 12, needs retries on nights 15–16 and stalls at boss night 18.

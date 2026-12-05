@@ -1,14 +1,15 @@
 import { CFG, AUTOPLAY, DEVOK } from './config.js';
-import { IS_PORTAL, TARGET, gameplay, loadingDone, PortalAds, onAdMute, portalScore, happytime } from './portal.js?v3';
-import { tg, initPlatform, inTelegram, loadLocal, loadCloud, save, haptic, startParam, shareInvite, copyInvite, inviteLink, userId } from './platform.js';
-import { Ads } from './ads.js';
-import { Payments } from './payments.js';
+import { initPortal, IS_PORTAL, TARGET, gameplay, loadingDone, PortalAds, onAdMute, onAdPause, portalScore, happytime } from './portal.js?v4';
+import { tg, initPlatform, inTelegram, loadLocal, loadCloud, save, haptic, startParam, shareInvite, copyInvite, inviteLink, userId } from './platform.js?v4';
+import { Ads } from './ads.js?v4';
+import { Payments } from './payments.js?v4';
 import { setSound, setAdMute, unlockAudio, SFX } from './audio.js?v2';
-onAdMute(setAdMute);
-import { Game, fmt, nightInfo, PERKS, TIERS } from './game.js?v9';
+import { Game, fmt, nightInfo, PERKS, TIERS } from './game.js?v10';
 import { loadAssets } from './assets.js?v7';
 import { createMeta } from './meta.js?v12';
 import { CATALOG, CATS, applyTo } from './catalog.js?v7';
+onAdMute(setAdMute);
+await initPortal();
 
 initPlatform();
 const $ = s => document.querySelector(s);
@@ -36,7 +37,77 @@ const UPS = [
 ];
 const cost = u => Math.round(u.base * Math.pow(u.g, S.up[u.id]));
 
-const game = new Game($('#cv'), {
+let game = null;
+let heldByAd = false;
+function readSafe() {
+  const probe = document.getElementById('safeProbe');
+  if (!probe) return { t: 0, r: 0, b: 0, l: 0 };
+  const s = getComputedStyle(probe);
+  return { t: parseFloat(s.paddingTop) || 0, r: parseFloat(s.paddingRight) || 0, b: parseFloat(s.paddingBottom) || 0, l: parseFloat(s.paddingLeft) || 0 };
+}
+// Scale a screen's contents so the title, buttons and footer stay inside the stage.
+// zoom is reset before measuring so it cannot compound, and it recentres the flex layout.
+function fitOverlay(el) {
+  if (!el) return;
+  el.style.zoom = '1';
+  if (el.classList.contains('screen') && !el.classList.contains('on')) return;
+  const er = el.getBoundingClientRect();
+  if (er.width < 20 || er.height < 20) return;
+  let top = Infinity, bot = -Infinity, left = Infinity, right = -Infinity, n = 0;
+  for (const k of el.children) {
+    const r = k.getBoundingClientRect();
+    if (r.width < 1 && r.height < 1) continue;
+    n++; top = Math.min(top, r.top); bot = Math.max(bot, r.bottom); left = Math.min(left, r.left); right = Math.max(right, r.right);
+  }
+  if (!n) return;
+  const s = Math.min(1, (er.height - 2) / Math.max(1, bot - top), (er.width - 2) / Math.max(1, right - left));
+  if (s < 0.995) el.style.zoom = String(Math.max(0.4, Math.round(s * 100) / 100));
+}
+let laying = false;
+function layout() {
+  if (laying) return;
+  laying = true;
+  try {
+    const stage = document.getElementById('stage');
+    if (!stage) return;
+    const vv = window.visualViewport;
+    const safe = readSafe();
+    const vx = vv ? vv.offsetLeft : 0, vy = vv ? vv.offsetTop : 0;
+    const vw = vv ? vv.width : document.documentElement.clientWidth;
+    const vh = vv ? vv.height : document.documentElement.clientHeight;
+    let height = Math.max(0, vh - safe.t - safe.b);
+    if (inTelegram && tg && tg.viewportStableHeight) {
+      const cap = tg.viewportStableHeight - safe.t - safe.b;
+      if (cap > 0) height = Math.min(height, cap);
+    }
+    stage.style.left = (vx + safe.l) + 'px';
+    stage.style.top = (vy + safe.t) + 'px';
+    stage.style.width = Math.max(0, vw - safe.l - safe.r) + 'px';
+    stage.style.height = height + 'px';
+    if (game) game.resize();
+    const cv = document.getElementById('cv');
+    const ui = cv && cv.clientWidth ? Math.min(1, Math.max(0.45, cv.clientWidth / 400)) : 1;
+    document.documentElement.style.setProperty('--ui', ui.toFixed(4));
+    for (const id of ['loading', 'menu', 'result']) fitOverlay(document.getElementById(id));
+  } finally { laying = false; }
+}
+let layoutQueued = false;
+function requestLayout() {
+  if (layoutQueued) return;
+  layoutQueued = true;
+  requestAnimationFrame(() => { layoutQueued = false; layout(); });
+}
+layout();
+window.addEventListener('resize', requestLayout);
+window.addEventListener('orientationchange', () => setTimeout(requestLayout, 60));
+if (window.visualViewport) {
+  window.visualViewport.addEventListener('resize', requestLayout);
+  window.visualViewport.addEventListener('scroll', requestLayout);
+}
+if (window.ResizeObserver) new ResizeObserver(() => requestLayout()).observe(document.documentElement);
+if (document.fonts && document.fonts.ready) document.fonts.ready.then(requestLayout);
+
+game = new Game($('#cv'), {
   onTick: g => {
     $('#hudLevel').textContent = `NIGHT ${g.N} · WAVE ${Math.max(1, g.wave)}/${g.info.waves}`;
     $('#hudCoins').textContent = fmt(S.coins + g.coins);
@@ -47,11 +118,18 @@ const game = new Game($('#cv'), {
     $('#deployCost').textContent = full ? 'GRID FULL: DRAG TO MERGE' : `🔩 ${c} scrap`;
   },
   onWave: (w, n, boss) => banner(boss ? '☠ BOSS WAVE' : w === n ? 'FINAL WAVE' : `WAVE ${w}`, boss ? 'Merge up. Hold the wall!' : w === 1 ? 'Deploy turrets · drag same numbers together' : ''),
+  onBreak: () => (TARGET === 'y8' ? PortalAds.interstitial('between-waves') : null),
   onPerk: opts => { gameplay(false); showPerks(opts); },
   onMerge: lv => { if (lv > S.bestTier) { S.bestTier = lv; persist(); if (lv >= 3) setTimeout(() => toast(`New turret unlocked: ${TIERS[lv].name}!`), 200); } },
   onEnd: r => showResult(r),
 });
 if (DEVOK) window.__game = game;
+// An ad pauses only from its own before-ad callback, and only unpauses if this break was the one that paused.
+onAdPause(on => {
+  if (on) { if (game.state === 'play') { game.pause(true); heldByAd = true; } }
+  else if (heldByAd) { heldByAd = false; if (game.state === 'paused') game.pause(false); }
+});
+layout();
 
 // cosmetics, daily shop, season pass, leaderboards (cosmetic only; see js/meta.js)
 const net = {
@@ -72,7 +150,7 @@ async function play() {
   if (IS_PORTAL) await PortalAds.beforePlay({ afterWin: lastWin });
   show('hud'); game.start(S.night, S.up); game.runT0 = game.t; gameplay(true);
 }
-function show(id) { for (const el of document.querySelectorAll('.screen')) el.classList.toggle('on', el.id === id); }
+function show(id) { for (const el of document.querySelectorAll('.screen')) el.classList.toggle('on', el.id === id); fitOverlay(document.getElementById(id)); }
 function toast(msg) { const t = $('#toast'); t.textContent = msg; t.classList.add('on'); clearTimeout(toast.t); toast.t = setTimeout(() => t.classList.remove('on'), 2600); }
 
 function showPerks(opts) {
@@ -124,7 +202,7 @@ function refresh() {
   if (!IS_PORTAL) for (const g of CFG.MORE_GAMES) { const a = document.createElement('a'); a.className = 'more'; a.href = g.url; a.innerHTML = `<img src="${g.icon}" alt=""><span><span class="k">MORE GAMES</span><br><b>${g.name}</b><small>${g.tag}</small></span>`; mg.appendChild(a); }
 }
 
-function showResult(r) {
+async function showResult(r) {
   S.runs++; gameplay(false); lastWin = r.win;
   $('#resTitle').textContent = r.win ? (nightInfo(r.N).boss ? 'BOSS SLAIN!' : 'YOU SURVIVED!') : 'WALL BREACHED!';
   $('#resTitle').className = r.win ? 'win' : 'lose';
@@ -143,8 +221,8 @@ function showResult(r) {
   const offerRevive = !r.win && !revived && Ads.available() && (!IS_PORTAL || performance.now() - lastReviveOffer > 180000);
   if (offerRevive && IS_PORTAL) lastReviveOffer = performance.now();
   revBtn.style.display = offerRevive ? '' : 'none';
-  adBtn.onclick = async () => { adBtn.disabled = true; const ok = await Ads.showRewarded(); adBtn.disabled = false; if (ok) { collect(2); SFX.coin(); toast(`Doubled! +${fmt(earned * 2)} coins`); adBtn.style.display = 'none'; $('#resCoins').textContent = '+' + fmt(earned * 2); } else toast('No ad available right now'); };
-  revBtn.onclick = async () => { revBtn.disabled = true; const ok = await Ads.showRewarded(); revBtn.disabled = false; if (ok) { revived = true; lastWin = false; show('hud'); game.revive(); gameplay(true); } else toast('No ad available right now'); };
+  adBtn.onclick = async () => { adBtn.disabled = true; const ok = await Ads.showRewarded('double-coins'); adBtn.disabled = false; if (ok) { collect(2); SFX.coin(); toast(`Doubled! +${fmt(earned * 2)} coins`); adBtn.style.display = 'none'; $('#resCoins').textContent = '+' + fmt(earned * 2); } else toast('No ad available right now'); };
+  revBtn.onclick = async () => { revBtn.disabled = true; const ok = await Ads.showRewarded('rebuild-wall'); revBtn.disabled = false; if (ok) { revived = true; lastWin = false; show('hud'); game.revive(); gameplay(true); } else toast('No ad available right now'); };
   $('#btnNext').textContent = r.win ? `NIGHT ${r.N + 1} ▶` : 'TRY AGAIN ↻';
   $('#btnNext').onclick = () => { collect(1); play(); };
   $('#btnMenu').onclick = () => { collect(1); refresh(); show('menu'); };
@@ -159,6 +237,7 @@ function showResult(r) {
   const clearedNow = r.win ? r.N : r.N - 1;
   if (S.referrer && clearedNow >= 1) { S.refPending = true; persist(); }
   syncInvites(Math.max(0, clearedNow));
+  if (TARGET === 'y8') { try { await PortalAds.interstitial('game-over'); } catch (e) {} }
   show('result');
   if (AUTOPLAY && !window.__noAutoNext) setTimeout(() => $('#btnNext').click(), 2500);
 }
@@ -172,7 +251,7 @@ function openDaily() {
   $('#btnClaim2').style.display = dailyReady() && Ads.available() ? '' : 'none';
   const claim = mult => { S.coins += amt * mult; S.daily = { last: today(), streak: st }; persist(); refresh(); SFX.coin(); haptic('success'); toast(`+${fmt(amt * mult)} coins · ${st}-day streak`); $('#daily').classList.remove('on'); };
   $('#btnClaim').onclick = () => claim(1);
-  $('#btnClaim2').onclick = async () => { const ok = await Ads.showRewarded(); if (ok) claim(2); else toast('No ad available right now'); };
+  $('#btnClaim2').onclick = async () => { const ok = await Ads.showRewarded('daily-double'); if (ok) claim(2); else toast('No ad available right now'); };
   $('#daily').classList.add('on');
 }
 
@@ -239,8 +318,8 @@ $('#btnShareInvite').onclick = () => doShare(`I survived night ${S.best || S.nig
 $('#btnCopyInvite').onclick = async () => { const r = await copyInvite(CFG.BOT_USERNAME, `I survived in Deadspan: Outpost. Think you can hold the wall longer? 🧟🧱`); toast(r.ok ? 'Link copied — send it to a friend!' : 'Could not copy the link'); };
 $('#btnSound').onclick = () => { S.sound = !S.sound; setSound(S.sound); persist(); refresh(); };
 for (const b of document.querySelectorAll('[data-close]')) b.onclick = () => b.closest('.modal').classList.remove('on');
-document.addEventListener('visibilitychange', () => { const po = document.getElementById('pauseOv'); if (document.hidden || !(po && po.classList.contains('on'))) game.pause(document.hidden); });
-if (inTelegram && window.Telegram.WebApp.onEvent) window.Telegram.WebApp.onEvent('viewportChanged', () => game.resize());
+document.addEventListener('visibilitychange', () => { if (heldByAd) return; const po = document.getElementById('pauseOv'); if (document.hidden || !(po && po.classList.contains('on'))) game.pause(document.hidden); });
+if (inTelegram && window.Telegram.WebApp.onEvent) window.Telegram.WebApp.onEvent('viewportChanged', requestLayout);
 if (IS_PORTAL) {
   // no Telegram invites, no Stars shop, no cross-links or outgoing links on web portals
   for (const sel of ['#btnInvite', '#btnShareScore', '#starList', '#moreGames', '#menu footer']) { const el = $(sel); if (el) el.style.display = 'none'; }
@@ -249,7 +328,7 @@ if (IS_PORTAL) {
   for (const b of document.querySelectorAll('button.ad')) b.textContent = b.textContent.replace(/^▶/, '🎬');
   const nx = $('#btnNext'), first = $('#btnDouble'); if (nx && first) first.parentNode.insertBefore(nx, first);
   // Esc / P pauses (keyboard players), tap or key resumes
-  const pv = document.createElement('div'); pv.id = 'pauseOv'; pv.innerHTML = '<div>PAUSED<small>Tap or press Esc to resume</small></div>'; document.body.appendChild(pv);
+  const pv = document.createElement('div'); pv.id = 'pauseOv'; pv.innerHTML = '<div>PAUSED<small>Tap or press Esc to resume</small></div>'; (document.getElementById('stage') || document.body).appendChild(pv);
   const setPause = v => { if (!$('#hud').classList.contains('on')) return; if (v && game.state !== 'play') return; if (!v && game.state !== 'paused') return; game.pause(v); pv.classList.toggle('on', v); gameplay(!v); };
   window.addEventListener('keydown', e => { if (e.key === 'Escape' || e.key === 'p' || e.key === 'P') setPause(game.state === 'play'); });
   pv.onclick = () => setPause(false);

@@ -1,7 +1,7 @@
 // Deadspan: Outpost: merge tower defence. Plain canvas. v2: sprite art (shared with Deadspan), procedural fallback.
 import { AUTOPLAY } from './config.js';
 import { IMG, BG, pick } from './assets.js?v7';
-import { haptic as _haptic } from './platform.js';
+import { haptic as _haptic } from './platform.js?v4';
 import { SFX as _SFX } from './audio.js?v2';
 /* fairness check: the night is fast-forwarded silently once before play (SIM), see fairScale() */
 let SIM = false;
@@ -76,18 +76,25 @@ export class Game {
     this.ghosts = []; this.shx = this.shy = 0; this.fps = 60; this.frames = 0; this.fpsT0 = performance.now();
     this.parts = []; this.pops = []; this.shots = []; this.fx = []; this.zs = []; this.drops = []; this.blobs = [];
     this.state = 'idle'; this.t = 0; this.shake = 0; this.drag = null;
-    this.resize(); window.addEventListener('resize', () => this.resize());
+    this.resize();
     this.bindInput();
     this.setupNight(1, {}, {});
     this.last = performance.now(); this.loop = this.loop.bind(this); requestAnimationFrame(this.loop);
   }
   resize() {
-    const vw = window.innerWidth, vh = (window.Telegram && Telegram.WebApp && Telegram.WebApp.viewportStableHeight) || window.innerHeight;
+    // Fit the portrait playfield inside the stage (the visible iframe, inside safe areas).
+    // Floor the CSS size so the canvas can never spill a pixel and open a scrollbar.
+    const parent = this.cv.parentElement;
+    const vw = parent ? parent.clientWidth : window.innerWidth;
+    const vh = parent ? parent.clientHeight : window.innerHeight;
+    if (vw < 2 || vh < 2) return;
     this.H = clamp(Math.round(vh / vw * W), 640, 900);
     this.dpr = Math.min(window.devicePixelRatio || 1, 2);
     const scale = Math.min(vw / W, vh / this.H);
-    this.cv.style.width = W * scale + 'px'; this.cv.style.height = this.H * scale + 'px';
-    this.cv.width = Math.round(W * scale * this.dpr); this.cv.height = Math.round(this.H * scale * this.dpr);
+    const cssW = Math.max(1, Math.floor(W * scale));
+    const cssH = Math.max(1, Math.floor(this.H * scale));
+    this.cv.style.width = cssW + 'px'; this.cv.style.height = cssH + 'px';
+    this.cv.width = Math.max(1, Math.round(cssW * this.dpr)); this.cv.height = Math.max(1, Math.round(cssH * this.dpr));
     this.wallY = this.H - 330; this.gridY = this.wallY + 50; this.bg = null; this.bs = this.cv.width / W;
   }
   slotPos(i) { const c = i % COLS, r = Math.floor(i / COLS); return { x: 52 + c * 74, y: this.gridY + r * 66 }; }
@@ -112,6 +119,7 @@ export class Game {
     this.scrap = 30 + 15 * (up.scrap || 0); this.deploys = 0; this.coins = 0; this.kills = 0;
     this.wave = 0; this.spawnQ = []; this.spawnT = 0; this.waveGap = 2.2; this.perks = {}; this.perkLog = []; this.perkShownFor = 0;
     this.combo = 0; this.comboT = 0; this.frenzy = 0; this.dropT = 6; this.over = false; this.bestTier = 1;
+    this.breakPending = false; this.gapBreakSent = false;
     this.zs.length = 0; this.shots.length = 0; this.fx.length = 0; this.parts.length = 0; this.pops.length = 0; this.drops.length = 0; this.blobs.length = 0;
     this.R = mulberry(N * 104729 + 7);
     this.place(Math.min(5, 1 + Math.floor((N - 1) / 4))); this.place(1);
@@ -245,14 +253,27 @@ export class Game {
 
     // waves
     if (!this.spawnQ.length && !this.zs.length) {
-      this.waveGap -= dt;
-      if (this.waveGap <= 0) {
-        if (this.wave >= this.info.waves) { this.win(); return; }
-        if (this.wave > 0 && this.wave % 3 === 0 && !this.perkShownFor) { this.perkShownFor = this.wave; this.offerPerks(); return; }
-        this.perkShownFor = 0; this.wave++; this.spawnQ = this.buildWave(); this.spawnT = 0.3; this.waveGap = 2.0;
-        !SIM && this.hooks.onWave && this.hooks.onWave(this.wave, this.info.waves, this.wave === this.info.waves && this.info.boss);
+      // Between waves (not before the first, not after the last — that break is the result screen).
+      // Ask once per gap. The hook's promise holds the countdown; a skipped ad resolves immediately
+      // and the game was never paused. Pausing itself happens inside the ad "before" callback.
+      if (!this.gapBreakSent && this.wave > 0 && this.wave < this.info.waves && !SIM && this.hooks.onBreak) {
+        this.gapBreakSent = true;
+        const ret = this.hooks.onBreak();
+        if (ret && typeof ret.then === 'function') {
+          this.breakPending = true;
+          ret.finally(() => { this.breakPending = false; });
+        }
       }
-    }
+      if (!this.breakPending) {
+        this.waveGap -= dt;
+        if (this.waveGap <= 0) {
+          if (this.wave >= this.info.waves) { this.win(); return; }
+          if (this.wave > 0 && this.wave % 3 === 0 && !this.perkShownFor) { this.perkShownFor = this.wave; this.offerPerks(); return; }
+          this.perkShownFor = 0; this.wave++; this.spawnQ = this.buildWave(); this.spawnT = 0.3; this.waveGap = 2.0;
+          !SIM && this.hooks.onWave && this.hooks.onWave(this.wave, this.info.waves, this.wave === this.info.waves && this.info.boss);
+        }
+      }
+    } else this.gapBreakSent = false;
     if (this.spawnQ.length) { this.spawnT -= dt; while (this.spawnQ.length && this.spawnT <= 0) { const s = this.spawnQ.shift(); this.spawn(s); this.spawnT += (this.spawnQ[0] ? this.spawnQ[0].delay : 0); } }
 
     if (this.comboT > 0) { this.comboT -= dt; if (this.comboT <= 0) this.combo = 0; }
