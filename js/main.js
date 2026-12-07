@@ -4,7 +4,7 @@ import { tg, initPlatform, inTelegram, loadLocal, loadCloud, save, haptic, start
 import { Ads } from './ads.js?v4';
 import { Payments } from './payments.js?v4';
 import { setSound, setAdMute, unlockAudio, SFX } from './audio.js?v2';
-import { Game, fmt, nightInfo, PERKS, TIERS } from './game.js?v10';
+import { Game, fmt, nightInfo, PERKS, TIERS } from './game.js?v11';
 import { loadAssets } from './assets.js?v7';
 import { createMeta } from './meta.js?v12';
 import { CATALOG, CATS, applyTo } from './catalog.js?v7';
@@ -13,8 +13,14 @@ await initPortal();
 
 initPlatform();
 const $ = s => document.querySelector(s);
-const DEF = { v: 1, night: 1, coins: 0, best: 0, bestTier: 1, up: { dmg: 0, scrap: 0, armor: 0, luck: 0 }, daily: { last: '', streak: 0 }, runs: 0, sound: true, refClaimed: false, created: Date.now() };
-const norm = o => { const s = Object.assign({}, DEF, o || {}); s.up = Object.assign({}, DEF.up, s.up); s.daily = Object.assign({}, DEF.daily, s.daily); return s; };
+const DEF = { v: 1, night: 1, coins: 0, best: 0, bestTier: 1, up: { dmg: 0, scrap: 0, armor: 0, luck: 0 }, daily: { last: '', streak: 0 }, runs: 0, sound: true, fx: 2, refClaimed: false, created: Date.now() };
+const norm = o => {
+  const s = Object.assign({}, DEF, o || {});
+  s.up = Object.assign({}, DEF.up, s.up);
+  s.daily = Object.assign({}, DEF.daily, s.daily);
+  if (!o || o.fx == null) { try { if (window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches) s.fx = 1; } catch (e) {} }
+  return s;
+};
 let S = norm(loadLocal());
 const persist = () => save(S);
 loadCloud().then(c => { if (c && (c.night > S.night || (c.night === S.night && c.coins > S.coins))) { const ref = S.referrer, pend = S.refPending, paid = S.refInviteePaid; S = norm(c); if (ref && !S.referrer) { S.referrer = ref; S.refPending = S.refPending || pend; S.refInviteePaid = S.refInviteePaid || paid; } persist(); refresh(); if (typeof meta !== "undefined") meta.reapply(); } });
@@ -112,12 +118,18 @@ game = new Game($('#cv'), {
     $('#hudLevel').textContent = `NIGHT ${g.N} · WAVE ${Math.max(1, g.wave)}/${g.info.waves}`;
     $('#hudCoins').textContent = fmt(S.coins + g.coins);
     $('#hudScrap').textContent = fmt(g.scrap);
-    $('#hudBar').style.width = (Math.max(0, g.wave - 1 + (g.spawnQ.length ? 0 : 1)) / g.info.waves * 100).toFixed(1) + '%';
+    const wp = g.wallMax > 0 ? g.wall / g.wallMax : 0;
+    $('#hudWall').textContent = Math.ceil(g.wall);
+    $('#hudWallBar').style.width = (Math.max(0, wp) * 100).toFixed(1) + '%';
+    const meter = $('#wallMeter');
+    if (meter) { meter.classList.toggle('low', wp <= 0.3); meter.classList.toggle('mid', wp > 0.3 && wp <= 0.55); }
+    $('#hudBar').style.width = (Math.max(0, g.wave) / g.info.waves * 100).toFixed(1) + '%';
     const c = g.deployCost(), full = !g.empty().length; const b = $('#btnDeploy');
     b.classList.toggle('no', g.scrap < c || full);
     $('#deployCost').textContent = full ? 'GRID FULL: DRAG TO MERGE' : `🔩 ${c} scrap`;
   },
-  onWave: (w, n, boss) => banner(boss ? '☠ BOSS WAVE' : w === n ? 'FINAL WAVE' : `WAVE ${w}`, boss ? 'Merge up. Hold the wall!' : w === 1 ? 'Deploy turrets · drag same numbers together' : ''),
+  onWave: (w, n, boss) => banner(boss ? '☠ BOSS WAVE' : w === n ? 'FINAL WAVE' : `WAVE ${w}`, boss ? 'Merge up. Hold the wall.' : w === 1 ? 'Deploy turrets. Drag matching numbers together.' : 'Hold the wall.', boss ? 'boss' : w === n ? 'final' : 'start'),
+  onClear: () => banner('WAVE CLEAR', 'The wall is holding.', 'clear'),
   onBreak: () => (TARGET === 'y8' ? PortalAds.interstitial('between-waves') : null),
   onPerk: opts => { gameplay(false); showPerks(opts); },
   onMerge: lv => { if (lv > S.bestTier) { S.bestTier = lv; persist(); if (lv >= 3) setTimeout(() => toast(`New turret unlocked: ${TIERS[lv].name}!`), 200); } },
@@ -142,7 +154,30 @@ const meta = createMeta({ portal: IS_PORTAL, getS: () => S, persist, game: 'outp
   apply: eq => applyTo(game, eq, CAT_BY_ID), net, refresh: () => refresh(), metricLabel: v => `Night ${Math.floor(v / 10000)} · ${fmt(v % 10000)} pts` });
 if (DEVOK) window.__meta = meta;
 
-function banner(t, sub) { const b = $('#waveBanner'); b.innerHTML = t + (sub ? `<small>${sub}</small>` : ''); b.classList.add('on'); clearTimeout(banner.t); banner.t = setTimeout(() => b.classList.remove('on'), 1500); }
+function banner(t, sub, kind) {
+  const b = $('#waveBanner');
+  b.className = 'on ' + (kind || 'start');
+  b.innerHTML = `<div class="plate"><b>${t}</b>${sub ? `<small>${sub}</small>` : ''}</div>`;
+  clearTimeout(banner.t);
+  banner.t = setTimeout(() => b.classList.remove('on'), kind === 'clear' ? 1100 : 1600);
+}
+const FX_ICON = ['💤', '🌫', '✨'];
+function applyFx() {
+  const v = S.fx == null ? 2 : S.fx | 0;
+  if (game) game.setFx(v);
+  const icon = FX_ICON[v] || FX_ICON[2];
+  const label = v >= 2 ? 'Effects full. Tap to reduce.' : v === 1 ? 'Reduced effects, screen shake off. Tap for minimal.' : 'Effects minimal. Tap for full.';
+  for (const id of ['#btnFx', '#btnFxHud']) {
+    const el = $(id); if (!el) continue;
+    el.textContent = icon; el.setAttribute('aria-label', label); el.classList.toggle('off', v === 0);
+  }
+  document.documentElement.dataset.fx = String(v);
+}
+function cycleFx() {
+  S.fx = ((S.fx == null ? 2 : S.fx | 0) + 2) % 3;
+  persist(); applyFx();
+  toast(S.fx >= 2 ? 'Effects: full' : S.fx === 1 ? 'Effects: reduced, screen shake off' : 'Effects: minimal');
+}
 let revived = false;
 let lastWin = false, lastReviveOffer = -1e9;
 async function play() {
@@ -178,6 +213,7 @@ function refresh() {
   $('#dailyDot').style.display = dailyReady() ? 'block' : 'none';
   if (typeof meta !== 'undefined') $('#passDot').style.display = meta.claimable() ? 'block' : 'none';
   $('#btnSound').textContent = S.sound ? '🔊' : '🔇';
+  applyFx();
   $('#shopCoins').textContent = fmt(S.coins);
   const list = $('#upList'); list.innerHTML = '';
   for (const u of UPS) {
@@ -206,8 +242,17 @@ async function showResult(r) {
   S.runs++; gameplay(false); lastWin = r.win;
   $('#resTitle').textContent = r.win ? (nightInfo(r.N).boss ? 'BOSS SLAIN!' : 'YOU SURVIVED!') : 'WALL BREACHED!';
   $('#resTitle').className = r.win ? 'win' : 'lose';
+  const screen = $('#result');
+  screen.classList.toggle('victory', !!r.win);
+  screen.classList.toggle('defeat', !r.win);
+  const card = screen.querySelector('.card');
+  if (card) { card.classList.toggle('win', !!r.win); card.classList.toggle('lose', !r.win); }
+  const mark = $('#resMark'); if (mark) mark.textContent = r.win ? '☀' : '☠';
+  const kills = $('#resKills'); if (kills) kills.textContent = fmt(r.kills);
+  const wave = $('#resWave'); if (wave) wave.textContent = `${r.win ? r.waves : r.wave}/${r.waves}`;
+  const tier = $('#resTier'); if (tier) tier.textContent = (TIERS[r.tier] && TIERS[r.tier].name) || 'Pistol';
   if (r.win && nightInfo(r.N).boss) happytime();
-  $('#resSub').textContent = r.win ? `Night ${r.N} · ${r.kills} zombies · best turret ${TIERS[r.tier].name}` : `Night ${r.N} · wave ${r.wave}/${r.waves} · ${r.kills} zombies`;
+  $('#resSub').textContent = r.win ? `Night ${r.N} held until dawn` : `The horde broke through on night ${r.N}`;
   $('#resCoins').textContent = '+' + fmt(r.coins);
   meta.addXp(r.kills * 0.5 + (r.win ? 40 + r.N * 2 : 10));
   { const cleared = r.win ? r.N : r.N - 1, pts = Math.min(9999, r.kills * 3 + (r.tier || 0) * 100);
@@ -317,6 +362,8 @@ $('#btnInvite').onclick = openInvite;
 $('#btnShareInvite').onclick = () => doShare(`I survived night ${S.best || S.night} in Deadspan: Outpost. Think you can hold the wall longer? 🧟🧱`);
 $('#btnCopyInvite').onclick = async () => { const r = await copyInvite(CFG.BOT_USERNAME, `I survived in Deadspan: Outpost. Think you can hold the wall longer? 🧟🧱`); toast(r.ok ? 'Link copied — send it to a friend!' : 'Could not copy the link'); };
 $('#btnSound').onclick = () => { S.sound = !S.sound; setSound(S.sound); persist(); refresh(); };
+$('#btnFx').onclick = cycleFx;
+$('#btnFxHud').onclick = cycleFx;
 for (const b of document.querySelectorAll('[data-close]')) b.onclick = () => b.closest('.modal').classList.remove('on');
 document.addEventListener('visibilitychange', () => { if (heldByAd) return; const po = document.getElementById('pauseOv'); if (document.hidden || !(po && po.classList.contains('on'))) game.pause(document.hidden); });
 if (inTelegram && window.Telegram.WebApp.onEvent) window.Telegram.WebApp.onEvent('viewportChanged', requestLayout);
