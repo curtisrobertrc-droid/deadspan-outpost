@@ -62,9 +62,8 @@ h3{margin:8px 0 0;font-size:14px;opacity:.7}
 #btnDeploy small{display:block;font-size:12px;font-weight:800;opacity:.8}
 #btnDeploy.no{filter:grayscale(.8);opacity:.6}
 .scrap{color:#facc15}
-#waveBanner{position:absolute;top:38%;left:0;right:0;text-align:center;font-size:34px;font-weight:900;text-shadow:0 4px 0 #000;opacity:0;transition:opacity .2s;pointer-events:none}
-#waveBanner.on{opacity:1}
-#waveBanner small{display:block;font-size:15px;color:#facc15}
+#waveBanner{position:absolute;top:20%;left:0;right:0;text-align:center;font-weight:900;pointer-events:none;z-index:6}
+#waveBanner small{display:block;font-size:15px;color:#ffe7a8;font-weight:700}
 .perks{display:flex;flex-direction:column;gap:10px}
 .perk{display:flex;align-items:center;gap:12px;background:#2a2639;border:2px solid #3f3a55;border-radius:16px;padding:14px;text-align:left;width:100%}
 .perk .ic{font-size:30px}.perk b{font-size:17px}.perk small{opacity:.7;font-weight:600}
@@ -112,11 +111,16 @@ h1.win{color:#9cf05a}h1.lose{color:#ff6b5a}
 #btnDeploy{background:linear-gradient(#ffe27a 0%,#facc15 48%,#e0a800 52%,#f0b800 100%);color:#2a1a00;text-shadow:0 1px 0 rgba(255,255,255,.4);box-shadow:inset 0 4px 0 rgba(255,255,255,.55),inset 0 -4px 0 rgba(0,0,0,.18),0 6px 0 #0a0f18,0 10px 18px rgba(0,0,0,.45);border-radius:20px}
 .logo .sub{-webkit-text-stroke:0;color:#ffd84a;background:none;-webkit-text-fill-color:#ffd84a;text-shadow:0 3px 0 #10131c}
 .perk{background:linear-gradient(#34466d,#25324f);border:3px solid #0a0f18;box-shadow:inset 0 2px 0 rgba(255,255,255,.12),0 4px 0 #0a0f18}
-#waveBanner{-webkit-text-stroke:2px #0a0f18;paint-order:stroke fill;font-size:38px}
+#waveBanner b{-webkit-text-stroke:2px #0a0f18;paint-order:stroke fill;font-size:calc(34px * var(--ui));letter-spacing:1px}
 #hudWeapon.scrap{color:#ffd84a}
-/* web-portal builds (CrazyGames / Poki / itch.io): art-filled side bars in landscape, pause overlay */
-body.portal #wrap::before{content:'';position:absolute;inset:-40px;background:url(assets/img/bg.webp) center/cover;filter:blur(22px) brightness(.5) saturate(1.2)}
-body.portal #wrap canvas{position:relative;box-shadow:0 0 40px rgba(0,0,0,.6)}
+/* Wide viewports (desktop, Y8, landscape): painted side bars instead of a flat field. Portrait phones skip the blur. */
+@media (min-aspect-ratio: 3/4) {
+  #wrap::before{content:'';position:absolute;inset:-8%;background:
+    linear-gradient(90deg,rgba(6,8,14,.45),transparent 16%,transparent 84%,rgba(6,8,14,.45)),
+    url(assets/img/bg.webp) center/cover;
+    filter:blur(16px) brightness(.38) saturate(1.15);transform:scale(1.06);pointer-events:none}
+  #wrap canvas{position:relative;box-shadow:0 0 0 1px rgba(255,214,140,.14),0 18px 48px rgba(0,0,0,.55)}
+}
 #pauseOv{position:absolute;inset:0;z-index:50;display:none;align-items:center;justify-content:center;background:rgba(8,12,24,.6);font:900 44px system-ui,sans-serif;color:#fff;text-align:center;text-shadow:0 4px 0 #0a0f18}
 #pauseOv.on{display:flex}
 #pauseOv small{display:block;font-size:16px;opacity:.85;margin-top:6px;text-shadow:none}
@@ -204,4 +208,66 @@ button.share{width:100%}
 @media (max-width: 420px) {
   .logo{font-size:min(48px, 12vw)}
   button.big{padding:12px 22px}
+}
+
+/* ===== polish: panels, banners, juice-friendly UI ===== */
+button{transition:transform .08s ease,filter .12s ease}
+.screen.on{animation:screenIn .32s cubic-bezier(.2,.7,.2,1)}
+@keyframes screenIn{from{opacity:0}to{opacity:1}}
+@media (hover:hover) and (pointer:fine){
+  button:hover{filter:brightness(1.12)}
+  button:active{filter:brightness(.96)}
+  button.ghost:hover{filter:none}
+}
+button:focus-visible{outline:2px solid #ffd36b;outline-offset:2px}
+.logo::after{content:'';display:block;width:76px;height:3px;margin:8px auto 0;border-radius:99px;background:linear-gradient(90deg,transparent,#ffd36b,transparent)}
+.topacts{display:flex;gap:8px;align-items:center}
+.iconbtn,#btnSound{width:40px;height:40px;padding:0;display:inline-flex;align-items:center;justify-content:center;border-radius:14px;font-size:18px;text-decoration:none}
+.iconbtn.off{filter:grayscale(1) brightness(.75)}
+#btnFxHud{width:calc(34px * var(--ui));height:calc(34px * var(--ui));padding:0;pointer-events:auto;flex:none;font-size:calc(16px * var(--ui));border-radius:calc(12px * var(--ui))}
+.hbar{gap:8px}
+.hudright{display:flex;align-items:center;gap:6px;flex:none}
+.lvlpill{min-width:0}
+.lvlpill b{font-weight:900;white-space:nowrap}
+.meters{width:100%;max-width:min(420px,100%);display:flex;gap:6px;margin-top:6px}
+.meter{flex:1;min-width:0;display:grid;grid-template-columns:auto 1fr auto;align-items:center;gap:6px;background:linear-gradient(#1c2840ee,#101826ee);border:2px solid #0a0f18;border-radius:11px;padding:4px 8px;box-shadow:inset 0 1px 0 rgba(255,255,255,.14)}
+.meter.wave{grid-template-columns:auto 1fr}
+.meter .ml{font-size:calc(10px * var(--ui));font-weight:900;letter-spacing:.5px}
+.meter .track,.meter .prog{height:calc(8px * var(--ui));margin:0;max-width:none;width:100%;border:0;border-radius:6px;background:#243044;overflow:hidden;box-shadow:inset 0 1px 2px rgba(0,0,0,.45)}
+#hudWallBar{display:block;height:100%;width:100%;border-radius:6px;background:linear-gradient(90deg,#3ecf6e,#c6f57a)}
+#wallMeter.mid #hudWallBar{background:linear-gradient(90deg,#e0a800,#ffe08a)}
+#wallMeter.low #hudWallBar{background:linear-gradient(90deg,#e23d3d,#ffb0a4)}
+#wallMeter.low{animation:lowPulse .7s ease-in-out infinite}
+@keyframes lowPulse{50%{filter:brightness(1.28)}}
+.meter b{font-size:calc(12px * var(--ui));min-width:1.4em;text-align:right;font-variant-numeric:tabular-nums}
+#hudWeapon.scrap{display:inline-flex;align-items:center;gap:6px;margin-top:6px;padding:3px 12px 3px 8px;border-radius:999px;background:linear-gradient(#2c2616ee,#14110cee);border:2px solid #0a0f18;font-size:calc(14px * var(--ui));box-shadow:inset 0 1px 0 rgba(255,255,255,.12)}
+#hudWeapon.scrap small{font-size:calc(10px * var(--ui));letter-spacing:.8px;text-transform:uppercase;opacity:.75;font-weight:800}
+#waveBanner .plate{display:inline-block;min-width:min(280px,86vw);padding:8px 18px 10px;border-radius:16px;background:linear-gradient(180deg,rgba(18,24,38,.28),rgba(8,10,16,.72));border:2px solid rgba(255,214,140,.42);box-shadow:0 12px 28px rgba(0,0,0,.35),inset 0 1px 0 rgba(255,255,255,.18);opacity:0;transform:translateY(10px) scale(.94)}
+#waveBanner.on .plate{opacity:1;transform:none;animation:bannerIn .42s cubic-bezier(.16,1.2,.32,1)}
+#waveBanner.boss .plate{border-color:rgba(255,110,90,.75)}
+#waveBanner.boss b{color:#ffc2b8}
+#waveBanner.clear .plate{border-color:rgba(150,230,100,.6)}
+#waveBanner.clear b{color:#dfffb0}
+#waveBanner.final b{color:#ffe08a}
+#waveBanner small{-webkit-text-stroke:0;margin-top:3px;font-size:calc(13px * var(--ui));text-shadow:0 1px 0 #000}
+@keyframes bannerIn{0%{opacity:0;transform:translateY(14px) scale(.88)}70%{opacity:1;transform:translateY(0) scale(1.03)}100%{opacity:1;transform:none}}
+.resmark{font-size:32px;line-height:1;filter:drop-shadow(0 3px 0 #0a0f18)}
+.stats{display:grid;grid-template-columns:repeat(3,1fr);gap:6px}
+.stats div{background:rgba(8,12,22,.5);border:1px solid rgba(255,255,255,.08);border-radius:12px;padding:6px 4px}
+.stats b{display:block;font-size:15px}
+.stats small{display:block;font-size:10px;letter-spacing:.6px;text-transform:uppercase;opacity:.7;font-weight:800}
+#result.defeat{background:radial-gradient(ellipse at 50% 38%,rgba(90,18,14,.5),rgba(8,10,16,.88))}
+#result.victory{background:radial-gradient(ellipse at 50% 34%,rgba(90,64,16,.42),rgba(8,12,20,.86))}
+.card.lose{box-shadow:inset 0 3px 0 rgba(255,255,255,.12),0 8px 0 #0a0f18,0 0 0 1px rgba(255,90,70,.35),0 16px 36px rgba(80,0,0,.35)}
+.card.win{box-shadow:inset 0 3px 0 rgba(255,255,255,.14),0 8px 0 #0a0f18,0 0 0 1px rgba(255,210,90,.4),0 16px 36px rgba(70,40,0,.28)}
+#toast{border:2px solid rgba(255,214,140,.28);background:#0c1018ee}
+@media (max-height:560px){
+  .logo::after{display:none}
+  .resmark{font-size:22px}
+  .stats b{font-size:13px}
+  .stats{gap:4px}
+}
+@media (prefers-reduced-motion:reduce){
+  .screen.on,#waveBanner.on .plate,button.big,.card,.day.now,.rw.can,#wallMeter.low{animation:none}
+  #waveBanner.on .plate{opacity:1;transform:none}
 }
