@@ -1,12 +1,15 @@
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent;user-select:none;-webkit-user-select:none}
-html,body{margin:0;height:100%;background:#14121c;color:#fff;font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;overflow:hidden;touch-action:none;overscroll-behavior:none}
-#wrap{position:fixed;inset:0;display:flex;align-items:center;justify-content:center}
+html,body{margin:0;width:100%;height:100%;height:100dvh;background:#14121c;color:#fff;font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;overflow:hidden;touch-action:none;overscroll-behavior:none;position:fixed;inset:0}
+:root{--ui:1}
+#safeProbe{position:absolute;width:0;height:0;overflow:hidden;visibility:hidden;pointer-events:none;padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left)}
+#stage{position:fixed;overflow:hidden;left:0;top:0;width:100%;height:100%}
+#wrap{position:absolute;inset:0;display:flex;align-items:center;justify-content:center}
 canvas{display:block;touch-action:none}
-.screen{position:fixed;inset:0;display:none;flex-direction:column;align-items:center;pointer-events:none;padding:calc(env(safe-area-inset-top) + 12px) 16px 16px}
+.screen{position:absolute;inset:0;display:none;flex-direction:column;align-items:center;pointer-events:none;padding:12px 16px 16px}
 .screen.on{display:flex}
 #menu,#result{pointer-events:auto;background:radial-gradient(ellipse at 50% 30%,rgba(20,18,28,.55),rgba(20,18,28,.92))}
 #menu{justify-content:center;gap:14px}
-.top{position:absolute;top:calc(env(safe-area-inset-top) + 12px);left:16px;right:16px;display:flex;justify-content:space-between;align-items:center}
+.top{position:absolute;top:12px;left:16px;right:16px;display:flex;justify-content:space-between;align-items:center}
 .pill{background:rgba(0,0,0,.55);border:1px solid rgba(255,255,255,.12);border-radius:999px;padding:6px 12px;font-size:15px}
 .logo{font-weight:900;font-size:64px;letter-spacing:-2px;line-height:1;text-shadow:0 6px 0 #000,0 0 30px rgba(126,200,80,.35);transform:rotate(-3deg)}
 .logo span{color:#7ec850}
@@ -25,7 +28,7 @@ button.buy.star{background:#e0a800;box-shadow:0 4px 0 #7a5c00}
 .row{display:flex;gap:8px}
 #dailyDot{position:absolute;top:-4px;right:-4px;width:12px;height:12px;background:#ff3b3b;border-radius:50%;display:none}
 .how{font-size:12px;opacity:.6;text-align:center;max-width:300px}
-footer{position:absolute;bottom:calc(env(safe-area-inset-bottom) + 10px);font-size:12px;opacity:.6}
+footer{position:absolute;bottom:10px;font-size:12px;opacity:.6}
 footer a{color:#fff}
 .hbar{width:100%;max-width:420px;display:flex;justify-content:space-between;align-items:center;font-weight:900;text-shadow:0 2px 0 #000}
 .prog{width:100%;max-width:420px;height:8px;background:rgba(0,0,0,.5);border-radius:6px;margin-top:8px;overflow:hidden}
@@ -38,9 +41,9 @@ h1{margin:0;font-size:36px;font-weight:900}
 h1.win{color:#7ec850}h1.lose{color:#ff5a5a}
 .card p{margin:0;opacity:.8}
 .coins{font-size:30px;font-weight:900;color:#ffd43b;margin:6px 0}
-.modal{position:fixed;inset:0;background:rgba(0,0,0,.6);display:none;align-items:flex-end;justify-content:center;z-index:10}
+.modal{position:absolute;inset:0;background:rgba(0,0,0,.6);display:none;align-items:flex-end;justify-content:center;z-index:10}
 .modal.on{display:flex}
-.sheet{background:#1f1c2c;width:100%;max-width:440px;border-radius:22px 22px 0 0;padding:18px 16px calc(env(safe-area-inset-bottom) + 16px);display:flex;flex-direction:column;gap:10px;max-height:85vh;overflow:auto;animation:up .25s ease-out}
+.sheet{background:#1f1c2c;width:100%;max-width:440px;border-radius:22px 22px 0 0;padding:18px 16px 16px;display:flex;flex-direction:column;gap:10px;max-height:100%;overflow:auto;touch-action:pan-y;animation:up .25s ease-out}
 @keyframes up{from{transform:translateY(100%)}}
 h2{margin:0;display:flex;justify-content:space-between;align-items:center}
 h3{margin:8px 0 0;font-size:14px;opacity:.7}
@@ -49,17 +52,17 @@ h3{margin:8px 0 0;font-size:14px;opacity:.7}
 .days{display:grid;grid-template-columns:repeat(7,1fr);gap:4px}
 .day{background:#2a2639;border-radius:8px;padding:8px 0;text-align:center;font-size:12px;font-weight:800;opacity:.6}
 .day.got{background:#3a5f2a;opacity:1}.day.now{background:#e0a800;opacity:1;animation:pulse 1.2s infinite}
-#toast{position:fixed;left:50%;bottom:calc(env(safe-area-inset-bottom) + 80px);transform:translateX(-50%) translateY(20px);background:#000c;padding:10px 16px;border-radius:12px;font-weight:700;opacity:0;transition:.25s;pointer-events:none;z-index:20;max-width:90vw;text-align:center}
+#toast{position:absolute;left:50%;bottom:calc(80px * var(--ui));transform:translateX(-50%) translateY(20px);background:#000c;padding:10px 16px;border-radius:12px;font-weight:700;opacity:0;transition:.25s;pointer-events:none;z-index:20;max-width:90%;text-align:center}
 #toast.on{opacity:1;transform:translateX(-50%)}
 .fakead{position:fixed;inset:0;background:#000;display:flex;align-items:center;justify-content:center;z-index:50;font-size:28px;font-weight:900;text-align:center}
 .logo{font-size:52px}
 .logo .sub{display:block;font-size:20px;letter-spacing:6px;color:#facc15;text-align:center;margin-top:4px;text-shadow:0 3px 0 #000}
-#hud .dock{position:absolute;bottom:calc(env(safe-area-inset-bottom) + 14px);left:0;right:0;display:flex;justify-content:center;gap:10px;pointer-events:auto}
+#hud .dock{position:absolute;bottom:calc(14px * var(--ui));left:0;right:0;display:flex;justify-content:center;gap:calc(10px * var(--ui));pointer-events:auto}
 #btnDeploy{font-size:20px;padding:14px 26px;background:linear-gradient(#facc15,#d69e00);color:#1b1500;box-shadow:0 5px 0 #7a5c00;min-width:210px}
 #btnDeploy small{display:block;font-size:12px;font-weight:800;opacity:.8}
 #btnDeploy.no{filter:grayscale(.8);opacity:.6}
 .scrap{color:#facc15}
-#waveBanner{position:fixed;top:38%;left:0;right:0;text-align:center;font-size:34px;font-weight:900;text-shadow:0 4px 0 #000;opacity:0;transition:opacity .2s;pointer-events:none}
+#waveBanner{position:absolute;top:38%;left:0;right:0;text-align:center;font-size:34px;font-weight:900;text-shadow:0 4px 0 #000;opacity:0;transition:opacity .2s;pointer-events:none}
 #waveBanner.on{opacity:1}
 #waveBanner small{display:block;font-size:15px;color:#facc15}
 .perks{display:flex;flex-direction:column;gap:10px}
@@ -114,7 +117,7 @@ h1.win{color:#9cf05a}h1.lose{color:#ff6b5a}
 /* web-portal builds (CrazyGames / Poki / itch.io): art-filled side bars in landscape, pause overlay */
 body.portal #wrap::before{content:'';position:absolute;inset:-40px;background:url(assets/img/bg.webp) center/cover;filter:blur(22px) brightness(.5) saturate(1.2)}
 body.portal #wrap canvas{position:relative;box-shadow:0 0 40px rgba(0,0,0,.6)}
-#pauseOv{position:fixed;inset:0;z-index:50;display:none;align-items:center;justify-content:center;background:rgba(8,12,24,.6);font:900 44px system-ui,sans-serif;color:#fff;text-align:center;text-shadow:0 4px 0 #0a0f18}
+#pauseOv{position:absolute;inset:0;z-index:50;display:none;align-items:center;justify-content:center;background:rgba(8,12,24,.6);font:900 44px system-ui,sans-serif;color:#fff;text-align:center;text-shadow:0 4px 0 #0a0f18}
 #pauseOv.on{display:flex}
 #pauseOv small{display:block;font-size:16px;opacity:.85;margin-top:6px;text-shadow:none}
 /* ---- meta layer: style shop, season pass, leaderboards ---- */
@@ -163,3 +166,42 @@ button.share{width:100%}
 #inviteStats{background:#0004;border-radius:12px;padding:10px 12px;font-size:14px;line-height:1.45}
 #inviteStats .n{font-size:22px;font-weight:800}
 #invite .blurb{opacity:.85;line-height:1.4;margin:0}
+
+/* HUD tracks the playfield scale so the deploy button stays below the turrets when the portrait
+   game is letterboxed into a short or landscape iframe. --ui is css-px per game-px, capped at 1. */
+#btnDeploy{font-size:calc(20px * var(--ui));padding:calc(12px * var(--ui)) calc(22px * var(--ui));min-width:calc(190px * var(--ui));border-radius:calc(20px * var(--ui))}
+#btnDeploy small{font-size:calc(12px * var(--ui))}
+.hbar{max-width:min(420px, 100%)}
+.pill{font-size:calc(15px * var(--ui));padding:calc(4px * var(--ui)) calc(12px * var(--ui)) calc(4px * var(--ui)) calc(8px * var(--ui))}
+#hud{padding:calc(8px * var(--ui)) 12px 12px}
+#waveBanner{font-size:calc(34px * var(--ui))}
+#pauseOv{font-size:calc(44px * var(--ui))}
+
+/* Short iframes (800x600, 960x540, phone landscape): shrink the menu before the fit zoom. */
+@media (max-height: 760px) {
+  .logo{font-size:48px}
+  .logo .sub{font-size:16px;letter-spacing:4px;margin-top:2px}
+  #menu{gap:8px}
+  button.big{font-size:24px;padding:10px 32px}
+  .lvl{font-size:18px;padding:6px 16px}
+  .how{font-size:11px}
+  .row button{font-size:14px;padding:9px 10px}
+}
+@media (max-height: 560px) {
+  .logo{font-size:34px}
+  .logo .sub{font-size:13px;letter-spacing:3px}
+  #menu,#result{gap:6px}
+  button.big{font-size:20px;padding:8px 22px}
+  .row button{font-size:13px;padding:7px 8px}
+  .lvl{font-size:15px;padding:4px 12px}
+  .lvl small{font-size:11px}
+  .how{display:none}
+  #menu footer{position:static;margin-top:2px}
+  .card{padding:14px;gap:6px}
+  h1{font-size:28px}
+  .coins{font-size:22px}
+}
+@media (max-width: 420px) {
+  .logo{font-size:min(48px, 12vw)}
+  button.big{padding:12px 22px}
+}
