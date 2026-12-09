@@ -1,6 +1,7 @@
-import { CFG, AUTOPLAY, DEVOK } from './config.js';
+import { CFG, AUTOPLAY, DEVOK, QS } from './config.js';
 import { initPortal, IS_PORTAL, TARGET, gameplay, loadingDone, PortalAds, onAdMute, onAdPause, portalScore, happytime } from './portal.js?v4';
-import { tg, initPlatform, inTelegram, loadLocal, loadCloud, save, haptic, startParam, shareInvite, copyInvite, inviteLink, userId } from './platform.js?v4';
+import { tg, initPlatform, inTelegram, loadLocal, loadCloud, save, haptic, startParam, shareInvite, copyInvite, inviteLink, userId } from './platform.js?v5';
+import { parseStartParam, scorePlatform, challengeParam, challengeText, beatLabel, miniAppLink, prepText, renderScoreCard, rankFromSubmit, rankOnBoard } from './challenge.js?v1';
 import { Ads } from './ads.js?v4';
 import { Payments } from './payments.js?v4';
 import { setSound, setVolume, setAdMute, unlockAudio, SFX } from './audio.js?v3';
@@ -51,12 +52,15 @@ boardApi.loadWords().then(lists => {
 }).catch(() => {});
 
 // Store the referrer locally. Coin rewards (both players, once the invitee finishes night 1) are paid by the Worker when leaderboards are on; until then they are queued quietly.
+// A challenge link is ch_<score>_<id>: the score is a number, the id is numeric. Nothing typed by another player is shown.
+let challenge = null;
+let weekRank = null;
+let rankWait = Promise.resolve();
 {
-  const p = startParam(); const me = userId();
-  if (p && /^ref_\d{1,15}$/.test(p)) {
-    const id = p.slice(4);
-    if (id && id !== String(me || '') && !S.referrer) { S.referrer = id; persist(); }
-  }
+  const parsed = parseStartParam(startParam()); const me = String(userId() || '');
+  const refId = parsed && (parsed.kind === 'ref' ? parsed.id : (parsed.kind === 'challenge' && parsed.refId !== '0' ? parsed.refId : ''));
+  if (refId && refId !== me && !S.referrer) { S.referrer = refId; persist(); }
+  if (parsed && parsed.kind === 'challenge') challenge = parsed;
 }
 
 const UPS = [
@@ -71,9 +75,22 @@ let game = null;
 let heldByAd = false;
 function readSafe() {
   const probe = document.getElementById('safeProbe');
-  if (!probe) return { t: 0, r: 0, b: 0, l: 0 };
-  const s = getComputedStyle(probe);
-  return { t: parseFloat(s.paddingTop) || 0, r: parseFloat(s.paddingRight) || 0, b: parseFloat(s.paddingBottom) || 0, l: parseFloat(s.paddingLeft) || 0 };
+  const s = probe ? getComputedStyle(probe) : null;
+  const css = {
+    t: s ? (parseFloat(s.paddingTop) || 0) : 0,
+    r: s ? (parseFloat(s.paddingRight) || 0) : 0,
+    b: s ? (parseFloat(s.paddingBottom) || 0) : 0,
+    l: s ? (parseFloat(s.paddingLeft) || 0) : 0,
+  };
+  const n = v => Math.max(0, Number(v) || 0);
+  const a = (inTelegram && tg && tg.safeAreaInset) || {};
+  const c = (inTelegram && tg && tg.contentSafeAreaInset) || {};
+  return {
+    t: Math.max(css.t, n(a.top), n(c.top)),
+    r: Math.max(css.r, n(a.right), n(c.right)),
+    b: Math.max(css.b, n(a.bottom), n(c.bottom)),
+    l: Math.max(css.l, n(a.left), n(c.left)),
+  };
 }
 // Scale a screen's contents so the title, buttons and footer stay inside the stage.
 // zoom is reset before measuring so it cannot compound, and it recentres the flex layout.
@@ -237,6 +254,7 @@ const dailyReady = () => S.daily.last !== today();
 const dailyAmount = () => { const st = S.daily.last === yesterday() ? S.daily.streak + 1 : 1; return { st, amt: 100 + (Math.min(st, 7) - 1) * 50 + (st % 7 === 0 ? 300 : 0) + S.night * 5 }; };
 
 function refresh() {
+  paintChallenge();
   $('#menuLevel').textContent = S.night;
   $('#menuCoins').textContent = fmt(S.coins);
   const info = nightInfo(S.night); const left = 3 - (S.night % 3);
@@ -282,6 +300,13 @@ function countUp(el, to) {
     if (u < 1) requestAnimationFrame(step);
   };
   requestAnimationFrame(step);
+}
+function paintChallenge() {
+  const el = $('#beatBanner');
+  if (!el) return;
+  if (!challenge) { el.hidden = true; el.textContent = ''; return; }
+  el.hidden = false;
+  el.textContent = beatLabel(challenge.score);
 }
 function paintNick() {
   const av = $('#nickAvatar'), nm = $('#nickName');
@@ -398,11 +423,16 @@ async function showResult(r) {
   if (score > 0 && arcadeFrame(hostBits())) postArcadeScore(score);
   const status = $('#resBoard');
   if (status) status.textContent = score > 0 ? 'Score saved on this device' : '';
-  if (score > 0 && ident) {
-    boardApi.submit({ nickname: ident.nickname, avatar: ident.avatar, score, platform: PLATFORM, runMs }).then(res => {
+  weekRank = null;
+  const postedPlatform = scorePlatform(tg && tg.initData, PLATFORM);
+  rankWait = score > 0 && ident
+    ? boardApi.submit({ nickname: ident.nickname, avatar: ident.avatar, score, platform: postedPlatform, runMs }).then(async res => {
+      let rk = rankFromSubmit(res);
+      if (!rk) { try { rk = rankOnBoard(await boardApi.scores('week'), ident.nickname); } catch (e) {} }
+      if (rk) weekRank = rk;
       if (status) status.textContent = res && res.ok ? 'Sent to the weekly board' : 'Board offline · best saved on this device';
-    }).catch(() => { if (status) status.textContent = 'Board offline · best saved on this device'; });
-  }
+    }).catch(() => { if (status) status.textContent = 'Board offline · best saved on this device'; })
+    : Promise.resolve();
   $('#resTitle').textContent = r.win ? (nightInfo(r.N).boss ? 'BOSS SLAIN!' : 'YOU SURVIVED!') : 'WALL BREACHED!';
   $('#resTitle').className = r.win ? 'win' : 'lose';
   const screen = $('#result');
@@ -445,6 +475,13 @@ async function showResult(r) {
       ? `I survived night ${r.N} in Deadspan: Outpost! Think you can beat my score? 🧟🧱`
       : `I made it to wave ${r.wave}/${r.waves} on night ${r.N} in Deadspan: Outpost. Bet you can beat my score! 🧟🧱`;
     shareBtn.onclick = () => doShare(shareText);
+  }
+  const chalBtn = $('#btnChallenge');
+  if (chalBtn) {
+    chalBtn.style.display = (IS_PORTAL || ARCADE) ? 'none' : '';
+    const nightHeld = r.N;
+    const bestNow = Math.max(prevBest, score);
+    chalBtn.onclick = () => doChallenge(nightHeld, score, bestNow, chalBtn);
   }
   const clearedNow = r.win ? r.N : r.N - 1;
   if (S.referrer && clearedNow >= 1) { S.refPending = true; persist(); }
@@ -494,6 +531,25 @@ async function syncInvites(cleared) {
     persist(); if (got) { SFX.coin(); haptic('success'); } refresh(); renderInviteStats();
     return r;
   } catch (e) { return null; }
+}
+async function doChallenge(night, score, best, btn) {
+  if (btn) btn.disabled = true;
+  try { await Promise.race([rankWait, new Promise(r => setTimeout(r, 900))]); } catch (e) {}
+  const text = challengeText(night);
+  const link = miniAppLink(CFG.BOT_USERNAME, CFG.MINI_APP_SHORT_NAME, challengeParam(score, userId()));
+  let file = null;
+  try {
+    const blob = await renderScoreCard({ night, score, best, rank: weekRank, logoUrl: 'assets/icon.svg' });
+    if (blob) file = new File([blob], 'deadspan-outpost.png', { type: 'image/png' });
+  } catch (e) {}
+  if (QS.get('qa') === '1') window.__lastChallenge = { text, link, rank: weekRank, bytes: file ? file.size : 0 };
+  try {
+    const preparedId = await tryPreparedShare(prepText(text, link));
+    const res = await shareInvite(CFG.BOT_USERNAME, text, { preparedId, title: CFG.GAME_NAME, link, file });
+    if (res.aborted) return;
+    if (res.method === 'copy' && res.ok) toast('Link copied — send it to a friend!');
+    else if (!res.ok) toast('Could not share just now. Try Copy link in Invite.');
+  } finally { if (btn) btn.disabled = false; }
 }
 async function doShare(text) {
   const preparedId = await tryPreparedShare(text);
@@ -555,10 +611,47 @@ $('#btnFx').onclick = cycleFx;
 $('#btnFxHud').onclick = cycleFx;
 for (const b of document.querySelectorAll('[data-close]')) b.onclick = () => b.closest('.modal').classList.remove('on');
 document.addEventListener('visibilitychange', () => { if (heldByAd) return; const po = document.getElementById('pauseOv'); if (document.hidden || !(po && po.classList.contains('on'))) game.pause(document.hidden); });
-if (inTelegram && window.Telegram.WebApp.onEvent) window.Telegram.WebApp.onEvent('viewportChanged', requestLayout);
+function backTarget() {
+  if ($('#perk').classList.contains('on')) return 'perk';
+  const modal = [...document.querySelectorAll('.modal.on')].find(m => m.id !== 'perk');
+  if (modal) return modal;
+  if ($('#pauseOv').classList.contains('on')) return 'pause';
+  if ($('#hud').classList.contains('on')) return 'hud';
+  if ($('#result').classList.contains('on')) return 'result';
+  return null;
+}
+function syncBack() {
+  if (!tg || !tg.BackButton) return;
+  const open = backTarget();
+  try {
+    if (open && open !== 'perk') tg.BackButton.show();
+    else tg.BackButton.hide();
+  } catch (e) {}
+}
+function onBack() {
+  const open = backTarget();
+  if (!open || open === 'perk') return;
+  if (open === 'pause') { leaveNight(); return; }
+  if (open === 'hud') { setPause(true); return; }
+  if (open === 'result') { const b = $('#btnMenu'); if (b) b.click(); return; }
+  open.classList.remove('on');
+}
+if (tg && tg.BackButton) {
+  try {
+    if (tg.BackButton.onClick) tg.BackButton.onClick(onBack);
+    else if (tg.onEvent) tg.onEvent('backButtonClicked', onBack);
+  } catch (e) {}
+  new MutationObserver(() => syncBack()).observe(document.body, { attributes: true, subtree: true, attributeFilter: ['class'] });
+  syncBack();
+}
+if (inTelegram && tg && tg.onEvent) {
+  tg.onEvent('viewportChanged', requestLayout);
+  tg.onEvent('safeAreaChanged', requestLayout);
+  tg.onEvent('contentSafeAreaChanged', requestLayout);
+}
 if (IS_PORTAL) {
   // no Telegram invites, no Stars shop, no cross-links or outgoing links on web portals
-  for (const sel of ['#btnInvite', '#btnShareScore', '#starList', '#moreGames', '#menu footer']) { const el = $(sel); if (el) el.style.display = 'none'; }
+  for (const sel of ['#btnInvite', '#btnShareScore', '#btnChallenge', '#starList', '#moreGames', '#menu footer']) { const el = $(sel); if (el) el.style.display = 'none'; }
   const sl = $('#starList'); if (sl && sl.previousElementSibling && sl.previousElementSibling.tagName === 'H3') sl.previousElementSibling.style.display = 'none';
   // Poki/CrazyGames ad UX: 🎬 icon on every rewarded button, plain continue button above them
   for (const b of document.querySelectorAll('button.ad')) b.textContent = b.textContent.replace(/^▶/, '🎬');

@@ -1,7 +1,7 @@
 // Telegram Stars purchases. Needs a bot backend (Cloudflare Worker) that calls Bot API createInvoiceLink
 // with currency "XTR" and an empty provider_token, then credits the purchase after successful_payment.
 import { CFG } from './config.js';
-import { tg, inTelegram } from './platform.js?v4';
+import { tg, inTelegram } from './platform.js?v5';
 
 export const Payments = {
   enabled() { return !!CFG.BACKEND_URL && inTelegram && !!tg.openInvoice; },
