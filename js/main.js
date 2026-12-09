@@ -3,8 +3,9 @@ import { initPortal, IS_PORTAL, TARGET, gameplay, loadingDone, PortalAds, onAdMu
 import { tg, initPlatform, inTelegram, loadLocal, loadCloud, save, haptic, startParam, shareInvite, copyInvite, inviteLink, userId } from './platform.js?v4';
 import { Ads } from './ads.js?v4';
 import { Payments } from './payments.js?v4';
-import { setSound, setAdMute, unlockAudio, SFX } from './audio.js?v2';
-import { Game, fmt, nightInfo, PERKS, TIERS } from './game.js?v11';
+import { setSound, setVolume, setAdMute, unlockAudio, SFX } from './audio.js?v3';
+import { Game, fmt, nightInfo, PERKS, TIERS } from './game.js?v12';
+import { createBoard, platformFrom, arcadeFrame, runScore, readNick, writeNick, nicknameFromLists, isListedNickname, postArcadeScore } from './leaderboard.js?v1';
 import { loadAssets } from './assets.js?v7';
 import { createMeta } from './meta.js?v12';
 import { CATALOG, CATS, applyTo } from './catalog.js?v7';
@@ -13,7 +14,7 @@ await initPortal();
 
 initPlatform();
 const $ = s => document.querySelector(s);
-const DEF = { v: 1, night: 1, coins: 0, best: 0, bestTier: 1, up: { dmg: 0, scrap: 0, armor: 0, luck: 0 }, daily: { last: '', streak: 0 }, runs: 0, sound: true, fx: 2, refClaimed: false, created: Date.now() };
+const DEF = { v: 1, night: 1, coins: 0, best: 0, bestScore: 0, bestTier: 1, up: { dmg: 0, scrap: 0, armor: 0, luck: 0 }, daily: { last: '', streak: 0 }, runs: 0, sound: true, vol: 0.8, fx: 2, refClaimed: false, created: Date.now() };
 const norm = o => {
   const s = Object.assign({}, DEF, o || {});
   s.up = Object.assign({}, DEF.up, s.up);
@@ -22,9 +23,32 @@ const norm = o => {
   return s;
 };
 let S = norm(loadLocal());
+if (typeof S.vol !== 'number' || Number.isNaN(S.vol)) S.vol = 0.8;
 const persist = () => save(S);
-loadCloud().then(c => { if (c && (c.night > S.night || (c.night === S.night && c.coins > S.coins))) { const ref = S.referrer, pend = S.refPending, paid = S.refInviteePaid; S = norm(c); if (ref && !S.referrer) { S.referrer = ref; S.refPending = S.refPending || pend; S.refInviteePaid = S.refInviteePaid || paid; } persist(); refresh(); if (typeof meta !== "undefined") meta.reapply(); } });
-setSound(S.sound);
+setVolume(S.vol);
+loadCloud().then(c => { if (c && (c.night > S.night || (c.night === S.night && c.coins > S.coins))) { const ref = S.referrer, pend = S.refPending, paid = S.refInviteePaid; S = norm(c); if (typeof S.vol !== 'number' || Number.isNaN(S.vol)) S.vol = 0.8; if (ref && !S.referrer) { S.referrer = ref; S.refPending = S.refPending || pend; S.refInviteePaid = S.refInviteePaid || paid; } persist(); refresh(); if (typeof meta !== "undefined") meta.reapply(); } });
+setSound(!!S.sound && S.vol > 0);
+
+function hostBits() {
+  let ancestors = [];
+  try { if (location.ancestorOrigins) ancestors = Array.from(location.ancestorOrigins); } catch (e) {}
+  return { host: location.hostname, referrer: document.referrer || '', ancestors, search: location.search, portal: window.PORTAL || '', inTelegram, inFrame: window.parent !== window };
+}
+const PLATFORM = platformFrom(hostBits());
+const ARCADE = PLATFORM === 'arcade';
+const boardApi = createBoard(CFG.ARCADE_URL);
+let ident = readNick();
+if (!ident || !isListedNickname(ident.nickname, boardApi.lists())) {
+  ident = nicknameFromLists(boardApi.lists(), ident && ident.nickname);
+  writeNick(null, ident);
+}
+boardApi.loadWords().then(lists => {
+  if (!ident || !isListedNickname(ident.nickname, lists)) {
+    ident = nicknameFromLists(lists, ident && ident.nickname);
+    writeNick(null, ident);
+    paintNick();
+  }
+}).catch(() => {});
 
 // Store the referrer locally. Coin rewards (both players, once the invitee finishes night 1) are paid by the Worker when leaderboards are on; until then they are queued quietly.
 {
@@ -127,10 +151,11 @@ game = new Game($('#cv'), {
     const c = g.deployCost(), full = !g.empty().length; const b = $('#btnDeploy');
     b.classList.toggle('no', g.scrap < c || full);
     $('#deployCost').textContent = full ? 'GRID FULL: DRAG TO MERGE' : `🔩 ${c} scrap`;
+    coachTick(g);
   },
   onWave: (w, n, boss) => banner(boss ? '☠ BOSS WAVE' : w === n ? 'FINAL WAVE' : `WAVE ${w}`, boss ? 'Merge up. Hold the wall.' : w === 1 ? 'Deploy turrets. Drag matching numbers together.' : 'Hold the wall.', boss ? 'boss' : w === n ? 'final' : 'start'),
   onClear: () => banner('WAVE CLEAR', 'The wall is holding.', 'clear'),
-  onBreak: () => (TARGET === 'y8' ? PortalAds.interstitial('between-waves') : null),
+  onBreak: () => (TARGET === 'y8' && !ARCADE ? PortalAds.interstitial('between-waves') : null),
   onPerk: opts => { gameplay(false); showPerks(opts); },
   onMerge: lv => { if (lv > S.bestTier) { S.bestTier = lv; persist(); if (lv >= 3) setTimeout(() => toast(`New turret unlocked: ${TIERS[lv].name}!`), 200); } },
   onEnd: r => showResult(r),
@@ -167,6 +192,7 @@ function applyFx() {
   if (game) game.setFx(v);
   const icon = FX_ICON[v] || FX_ICON[2];
   const label = v >= 2 ? 'Effects full. Tap to reduce.' : v === 1 ? 'Reduced effects, screen shake off. Tap for minimal.' : 'Effects minimal. Tap for full.';
+  const fxBtn = $('#setFx'); if (fxBtn) fxBtn.textContent = v >= 2 ? 'Effects: full' : v === 1 ? 'Effects: reduced' : 'Effects: minimal';
   for (const id of ['#btnFx', '#btnFxHud']) {
     const el = $(id); if (!el) continue;
     el.textContent = icon; el.setAttribute('aria-label', label); el.classList.toggle('off', v === 0);
@@ -182,10 +208,15 @@ let revived = false;
 let lastWin = false, lastReviveOffer = -1e9;
 async function play() {
   unlockAudio(); haptic('medium'); revived = false;
-  if (IS_PORTAL) await PortalAds.beforePlay({ afterWin: lastWin });
+  if (IS_PORTAL && !ARCADE) await PortalAds.beforePlay({ afterWin: lastWin });
   show('hud'); game.start(S.night, S.up); game.runT0 = game.t; gameplay(true);
+  $('#pauseOv').classList.remove('on');
 }
-function show(id) { for (const el of document.querySelectorAll('.screen')) el.classList.toggle('on', el.id === id); fitOverlay(document.getElementById(id)); }
+function show(id) {
+  for (const el of document.querySelectorAll('.screen')) el.classList.toggle('on', el.id === id);
+  if (id !== 'hud') { $('#pauseOv').classList.remove('on'); const c = $('#coach'); if (c) c.hidden = true; }
+  fitOverlay(document.getElementById(id));
+}
 function toast(msg) { const t = $('#toast'); t.textContent = msg; t.classList.add('on'); clearTimeout(toast.t); toast.t = setTimeout(() => t.classList.remove('on'), 2600); }
 
 function showPerks(opts) {
@@ -209,10 +240,11 @@ function refresh() {
   $('#menuLevel').textContent = S.night;
   $('#menuCoins').textContent = fmt(S.coins);
   const info = nightInfo(S.night); const left = 3 - (S.night % 3);
-  $('#menuBoss').textContent = info.boss ? '☠ BOSS NIGHT' : `Boss in ${left} night${left === 1 ? '' : 's'} · best turret: ${TIERS[S.bestTier].name}`;
+  $('#menuBoss').textContent = (info.boss ? '☠ BOSS NIGHT' : `Boss in ${left} night${left === 1 ? '' : 's'} · best turret: ${TIERS[S.bestTier].name}`) + (S.bestScore > 0 ? ` · best ${fmt(S.bestScore)}` : '');
+  const how = $('#menuHow'); if (how) how.textContent = S.runs ? 'Tap DEPLOY for turrets · Drag two of the same number together to merge · Tap supply drops' : 'First night: tap DEPLOY, then drag two matching numbers together.';
   $('#dailyDot').style.display = dailyReady() ? 'block' : 'none';
   if (typeof meta !== 'undefined') $('#passDot').style.display = meta.claimable() ? 'block' : 'none';
-  $('#btnSound').textContent = S.sound ? '🔊' : '🔇';
+  paintVol();
   applyFx();
   $('#shopCoins').textContent = fmt(S.coins);
   const list = $('#upList'); list.innerHTML = '';
@@ -238,8 +270,139 @@ function refresh() {
   if (!IS_PORTAL) for (const g of CFG.MORE_GAMES) { const a = document.createElement('a'); a.className = 'more'; a.href = g.url; a.innerHTML = `<img src="${g.icon}" alt=""><span><span class="k">MORE GAMES</span><br><b>${g.name}</b><small>${g.tag}</small></span>`; mg.appendChild(a); }
 }
 
+function countUp(el, to) {
+  let reduce = false;
+  try { reduce = matchMedia('(prefers-reduced-motion: reduce)').matches; } catch (e) {}
+  if (!el) return;
+  if (reduce || to < 40) { el.textContent = fmt(to); return; }
+  const t0 = performance.now(), dur = 650;
+  const step = now => {
+    const u = Math.min(1, (now - t0) / dur);
+    el.textContent = fmt(Math.round(to * (1 - Math.pow(1 - u, 3))));
+    if (u < 1) requestAnimationFrame(step);
+  };
+  requestAnimationFrame(step);
+}
+function paintNick() {
+  const av = $('#nickAvatar'), nm = $('#nickName');
+  if (av) av.textContent = ident && ident.avatar ? ident.avatar : '';
+  if (nm) nm.textContent = ident && ident.nickname ? ident.nickname : '…';
+}
+let boardPeriod = 'week';
+async function loadBoard() {
+  const list = $('#boardList'), note = $('#boardNote');
+  if (!list || !note) return;
+  $('#tabWeek').classList.toggle('on', boardPeriod === 'week');
+  $('#tabAll').classList.toggle('on', boardPeriod === 'all');
+  list.textContent = '';
+  note.textContent = 'Loading…';
+  const week = $('#boardWeek'); if (week) week.textContent = '';
+  const mine = document.createElement('div'); mine.className = 'pbrow';
+  const lab = document.createElement('span'); lab.textContent = 'Your best on this device';
+  const val = document.createElement('b'); val.textContent = S.bestScore > 0 ? fmt(S.bestScore) : '—';
+  mine.append(lab, val); list.appendChild(mine);
+  let r;
+  try { r = await boardApi.scores(boardPeriod); } catch (e) { r = { ok: false }; }
+  if (!$('#board').classList.contains('on')) return;
+  if (!r.ok) { note.textContent = 'The board is offline. Your best on this device is still saved.'; return; }
+  note.textContent = '';
+  if (week && r.weekKey && boardPeriod === 'week') week.textContent = 'Week ' + r.weekKey;
+  if (!r.entries.length) { note.textContent = boardPeriod === 'week' ? 'No scores yet this week.' : 'No scores yet.'; return; }
+  for (let i = 0; i < r.entries.length; i++) {
+    const e = r.entries[i];
+    const row = document.createElement('div');
+    row.className = 'lbr' + (ident && e.nickname === ident.nickname ? ' me' : '');
+    const rk = document.createElement('span'); rk.className = 'rk'; rk.textContent = String(i + 1);
+    const av = document.createElement('span'); av.className = 'av'; av.textContent = e.avatar || '';
+    const nm = document.createElement('span'); nm.className = 'nm';
+    const name = document.createElement('span'); name.textContent = e.nickname; nm.appendChild(name);
+    if (e.platform) { const sm = document.createElement('small'); sm.textContent = e.platform; nm.appendChild(sm); }
+    const sc = document.createElement('b'); sc.textContent = fmt(e.score);
+    row.append(rk, av, nm, sc); list.appendChild(row);
+  }
+}
+function openBoard() { paintNick(); $('#board').classList.add('on'); loadBoard(); }
+function rerollNick() {
+  ident = nicknameFromLists(boardApi.lists(), ident && ident.nickname);
+  writeNick(null, ident); paintNick();
+}
+let coach = 0;
+function setCoach(step) {
+  coach = step;
+  const el = $('#coach'), btn = $('#btnDeploy');
+  const show = (step === 1 || step === 2) && $('#hud').classList.contains('on') && !$('#pauseOv').classList.contains('on');
+  if (el) el.hidden = !show;
+  if (!show || !el) { if (btn) btn.classList.remove('hint'); return; }
+  $('#coachTitle').textContent = step === 1 ? 'Your guns are ready' : 'Merge matches';
+  $('#coachBody').textContent = step === 1 ? 'Tap DEPLOY to add a turret. They fire on their own.' : 'Drag two turrets with the same number together.';
+  if (btn) btn.classList.toggle('hint', step === 1);
+}
+function coachTick(g) {
+  if (S.runs > 0 || AUTOPLAY) { if (coach !== 3) setCoach(3); return; }
+  if (g.state !== 'play') return;
+  if (coach === 3) return;
+  if (!coach) coach = 1;
+  if (coach === 1 && g.deploys > 0) coach = 2;
+  if (coach === 2 && g.bestTier >= 2) coach = 3;
+  if (coach < 3 && g.t - (g.runT0 || 0) > 28) coach = 3;
+  setCoach(coach);
+}
+function paintVol() {
+  const pct = Math.round((typeof S.vol === 'number' ? S.vol : 0.8) * 100);
+  const range = $('#volRange'), num = $('#volNum'), mute = $('#setMute'), snd = $('#btnSound');
+  if (range) range.value = String(pct);
+  if (num) num.textContent = String(pct);
+  const audible = !!S.sound && pct > 0;
+  if (mute) mute.textContent = audible ? 'Mute' : 'Unmute';
+  if (snd) { snd.textContent = audible ? '🔊' : '🔇'; snd.setAttribute('aria-label', audible ? 'Mute' : 'Unmute'); }
+}
+function applyVol(pct) {
+  S.vol = Math.max(0, Math.min(1, (Number(pct) || 0) / 100));
+  S.sound = S.vol > 0;
+  setVolume(S.vol); setSound(S.sound); persist(); paintVol();
+}
+function toggleMute() {
+  unlockAudio();
+  if (S.sound && S.vol > 0) { S.sound = false; setSound(false); }
+  else { if (!(S.vol > 0)) { S.vol = 0.8; setVolume(S.vol); } S.sound = true; setSound(true); }
+  persist(); paintVol();
+}
+function setPause(v) {
+  if (heldByAd) return;
+  if (!$('#hud').classList.contains('on')) return;
+  if (v && game.state !== 'play') return;
+  if (!v && game.state !== 'paused') return;
+  game.pause(v);
+  $('#pauseOv').classList.toggle('on', v);
+  if (coach === 1 || coach === 2) setCoach(coach);
+  gameplay(!v);
+}
+function leaveNight() {
+  $('#pauseOv').classList.remove('on');
+  if (game.state === 'paused') game.pause(false);
+  game.state = 'idle';
+  gameplay(false);
+  refresh();
+  show('menu');
+}
+
 async function showResult(r) {
   S.runs++; gameplay(false); lastWin = r.win;
+  const coachEl = $('#coach'); if (coachEl) coachEl.hidden = true;
+  const deployBtn = $('#btnDeploy'); if (deployBtn) deployBtn.classList.remove('hint');
+  const score = runScore(r);
+  const prevBest = S.bestScore | 0;
+  if (score > prevBest) S.bestScore = score;
+  const runMs = Math.max(0, Math.round((game.t - (game.runT0 || game.t)) * 1000));
+  persist();
+  if (score > 0 && arcadeFrame(hostBits())) postArcadeScore(score);
+  const status = $('#resBoard');
+  if (status) status.textContent = score > 0 ? 'Score saved on this device' : '';
+  if (score > 0 && ident) {
+    boardApi.submit({ nickname: ident.nickname, avatar: ident.avatar, score, platform: PLATFORM, runMs }).then(res => {
+      if (status) status.textContent = res && res.ok ? 'Sent to the weekly board' : 'Board offline · best saved on this device';
+    }).catch(() => { if (status) status.textContent = 'Board offline · best saved on this device'; });
+  }
   $('#resTitle').textContent = r.win ? (nightInfo(r.N).boss ? 'BOSS SLAIN!' : 'YOU SURVIVED!') : 'WALL BREACHED!';
   $('#resTitle').className = r.win ? 'win' : 'lose';
   const screen = $('#result');
@@ -251,6 +414,10 @@ async function showResult(r) {
   const kills = $('#resKills'); if (kills) kills.textContent = fmt(r.kills);
   const wave = $('#resWave'); if (wave) wave.textContent = `${r.win ? r.waves : r.wave}/${r.waves}`;
   const tier = $('#resTier'); if (tier) tier.textContent = (TIERS[r.tier] && TIERS[r.tier].name) || 'Pistol';
+  const bestEl = $('#resBest');
+  if (bestEl) { bestEl.textContent = score > prevBest && score > 0 ? 'NEW BEST' : 'BEST ' + fmt(Math.max(prevBest, score)); bestEl.classList.toggle('fresh', score > prevBest && score > 0); }
+  countUp($('#resScore'), score);
+  const boardBtn = $('#btnBoardResult'); if (boardBtn) boardBtn.onclick = () => openBoard();
   if (r.win && nightInfo(r.N).boss) happytime();
   $('#resSub').textContent = r.win ? `Night ${r.N} held until dawn` : `The horde broke through on night ${r.N}`;
   $('#resCoins').textContent = '+' + fmt(r.coins);
@@ -261,9 +428,9 @@ async function showResult(r) {
   const earned = r.coins; let collected = false;
   const collect = mult => { if (collected) return; collected = true; S.coins += earned * mult; if (r.win) { S.night = r.N + 1; S.best = Math.max(S.best, r.N); } persist(); refresh(); };
   const adBtn = $('#btnDouble'), revBtn = $('#btnRevive');
-  adBtn.style.display = Ads.available() && earned > 0 ? '' : 'none';
+  adBtn.style.display = !ARCADE && Ads.available() && earned > 0 ? '' : 'none';
   // portals: don't offer a revive ad on every death (CrazyGames rule), at most one offer every 3 minutes
-  const offerRevive = !r.win && !revived && Ads.available() && (!IS_PORTAL || performance.now() - lastReviveOffer > 180000);
+  const offerRevive = !ARCADE && !r.win && !revived && Ads.available() && (!IS_PORTAL || performance.now() - lastReviveOffer > 180000);
   if (offerRevive && IS_PORTAL) lastReviveOffer = performance.now();
   revBtn.style.display = offerRevive ? '' : 'none';
   adBtn.onclick = async () => { adBtn.disabled = true; const ok = await Ads.showRewarded('double-coins'); adBtn.disabled = false; if (ok) { collect(2); SFX.coin(); toast(`Doubled! +${fmt(earned * 2)} coins`); adBtn.style.display = 'none'; $('#resCoins').textContent = '+' + fmt(earned * 2); } else toast('No ad available right now'); };
@@ -273,7 +440,7 @@ async function showResult(r) {
   $('#btnMenu').onclick = () => { collect(1); refresh(); show('menu'); };
   const shareBtn = $('#btnShareScore');
   if (shareBtn) {
-    shareBtn.style.display = IS_PORTAL ? 'none' : '';
+    shareBtn.style.display = (IS_PORTAL || ARCADE) ? 'none' : '';
     const shareText = r.win
       ? `I survived night ${r.N} in Deadspan: Outpost! Think you can beat my score? 🧟🧱`
       : `I made it to wave ${r.wave}/${r.waves} on night ${r.N} in Deadspan: Outpost. Bet you can beat my score! 🧟🧱`;
@@ -282,7 +449,7 @@ async function showResult(r) {
   const clearedNow = r.win ? r.N : r.N - 1;
   if (S.referrer && clearedNow >= 1) { S.refPending = true; persist(); }
   syncInvites(Math.max(0, clearedNow));
-  if (TARGET === 'y8') { try { await PortalAds.interstitial('game-over'); } catch (e) {} }
+  if (TARGET === 'y8' && !ARCADE) { try { await PortalAds.interstitial('game-over'); } catch (e) {} }
   show('result');
   if (AUTOPLAY && !window.__noAutoNext) setTimeout(() => $('#btnNext').click(), 2500);
 }
@@ -293,7 +460,7 @@ function openDaily() {
   $('#dailyDays').innerHTML = Array.from({ length: 7 }, (_, i) => `<div class="day ${i < done ? 'got' : ''} ${dailyReady() && i === done ? 'now' : ''}">D${i + 1}</div>`).join('');
   $('#dailyAmt').textContent = dailyReady() ? `🪙 ${fmt(amt)}` : 'Come back tomorrow!';
   $('#btnClaim').style.display = dailyReady() ? '' : 'none';
-  $('#btnClaim2').style.display = dailyReady() && Ads.available() ? '' : 'none';
+  $('#btnClaim2').style.display = !ARCADE && dailyReady() && Ads.available() ? '' : 'none';
   const claim = mult => { S.coins += amt * mult; S.daily = { last: today(), streak: st }; persist(); refresh(); SFX.coin(); haptic('success'); toast(`+${fmt(amt * mult)} coins · ${st}-day streak`); $('#daily').classList.remove('on'); };
   $('#btnClaim').onclick = () => claim(1);
   $('#btnClaim2').onclick = async () => { const ok = await Ads.showRewarded('daily-double'); if (ok) claim(2); else toast('No ad available right now'); };
@@ -351,17 +518,39 @@ function openInvite() {
   syncInvites();
 }
 
+if (ARCADE) document.body.classList.add('arcade');
 $('#btnStyle').onclick = () => meta.open('daily');
 $('#btnPass').onclick = () => meta.open('pass');
 $('#btnRanks').onclick = () => meta.open('ranks');
 $('#btnPlay').onclick = play;
-$('#btnDeploy').onclick = () => game.deploy();
+$('#btnDeploy').onclick = () => { if (game.deploy()) { const b = $('#btnDeploy'); b.classList.remove('pop'); void b.offsetWidth; b.classList.add('pop'); } };
 $('#btnShop').onclick = () => { refresh(); $('#shop').classList.add('on'); };
 $('#btnDaily').onclick = openDaily;
-$('#btnInvite').onclick = openInvite;
+$('#btnInvite').onclick = () => { if (!ARCADE) openInvite(); };
 $('#btnShareInvite').onclick = () => doShare(`I survived night ${S.best || S.night} in Deadspan: Outpost. Think you can hold the wall longer? 🧟🧱`);
 $('#btnCopyInvite').onclick = async () => { const r = await copyInvite(CFG.BOT_USERNAME, `I survived in Deadspan: Outpost. Think you can hold the wall longer? 🧟🧱`); toast(r.ok ? 'Link copied — send it to a friend!' : 'Could not copy the link'); };
-$('#btnSound').onclick = () => { S.sound = !S.sound; setSound(S.sound); persist(); refresh(); };
+$('#btnSound').onclick = toggleMute;
+$('#btnSettings').onclick = () => { unlockAudio(); paintVol(); $('#settings').classList.add('on'); };
+$('#volRange').oninput = () => applyVol($('#volRange').value);
+$('#setMute').onclick = toggleMute;
+$('#setFx').onclick = cycleFx;
+$('#btnBoard').onclick = openBoard;
+$('#btnReroll').onclick = rerollNick;
+$('#tabWeek').onclick = () => { boardPeriod = 'week'; loadBoard(); };
+$('#tabAll').onclick = () => { boardPeriod = 'all'; loadBoard(); };
+$('#btnPause').onclick = () => setPause(true);
+$('#btnResume').onclick = e => { e.stopPropagation(); setPause(false); };
+$('#btnLeave').onclick = e => { e.stopPropagation(); leaveNight(); };
+$('#btnPauseSettings').onclick = e => { e.stopPropagation(); unlockAudio(); paintVol(); $('#settings').classList.add('on'); };
+const pausePanel = document.querySelector('#pauseOv .pausepanel');
+if (pausePanel) pausePanel.addEventListener('click', e => e.stopPropagation());
+$('#pauseOv').onclick = () => setPause(false);
+window.addEventListener('keydown', e => {
+  if (e.key !== 'Escape' && e.key !== 'p' && e.key !== 'P') return;
+  if (e.target && (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA')) return;
+  if (['settings', 'board', 'shop', 'perk', 'daily', 'invite'].some(id => document.getElementById(id).classList.contains('on'))) return;
+  setPause(game.state === 'play');
+});
 $('#btnFx').onclick = cycleFx;
 $('#btnFxHud').onclick = cycleFx;
 for (const b of document.querySelectorAll('[data-close]')) b.onclick = () => b.closest('.modal').classList.remove('on');
@@ -374,11 +563,6 @@ if (IS_PORTAL) {
   // Poki/CrazyGames ad UX: 🎬 icon on every rewarded button, plain continue button above them
   for (const b of document.querySelectorAll('button.ad')) b.textContent = b.textContent.replace(/^▶/, '🎬');
   const nx = $('#btnNext'), first = $('#btnDouble'); if (nx && first) first.parentNode.insertBefore(nx, first);
-  // Esc / P pauses (keyboard players), tap or key resumes
-  const pv = document.createElement('div'); pv.id = 'pauseOv'; pv.innerHTML = '<div>PAUSED<small>Tap or press Esc to resume</small></div>'; (document.getElementById('stage') || document.body).appendChild(pv);
-  const setPause = v => { if (!$('#hud').classList.contains('on')) return; if (v && game.state !== 'play') return; if (!v && game.state !== 'paused') return; game.pause(v); pv.classList.toggle('on', v); gameplay(!v); };
-  window.addEventListener('keydown', e => { if (e.key === 'Escape' || e.key === 'p' || e.key === 'P') setPause(game.state === 'play'); });
-  pv.onclick = () => setPause(false);
 }
 Ads.preload();
 if (!IS_PORTAL) Payments.claim().then(c => { if (c && ((c.items || []).length || c.premium)) { applyGrant(c); toast('Purchase delivered!'); } });

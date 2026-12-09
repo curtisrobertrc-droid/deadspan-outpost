@@ -12,7 +12,7 @@
 <link rel="icon" href="assets/icon.svg">
 <script src="https://telegram.org/js/telegram-web-app.js"></script>
 <link rel="preload" as="image" href="assets/img/bg.webp?v2" type="image/webp">
-<link rel="stylesheet" href="style.css?v11">
+<link rel="stylesheet" href="style.css?v12">
 </head>
 <body>
 <div id="safeProbe" aria-hidden="true"></div>
@@ -26,7 +26,7 @@
 </section>
 
 <section id="menu" class="screen">
-  <div class="top"><span class="pill coinpill"><img src="assets/img/coin.webp" alt="" onerror="this.outerHTML='🪙'"> <b id="menuCoins">0</b></span><span class="topacts"><button id="btnFx" class="iconbtn" type="button" aria-label="Screen shake and effects">✨</button><button id="btnSound" class="ghost">🔊</button></span></div>
+  <div class="top"><span class="pill coinpill"><img src="assets/img/coin.webp" alt="" onerror="this.outerHTML='🪙'"> <b id="menuCoins">0</b></span><span class="topacts"><button id="btnFx" class="iconbtn" type="button" aria-label="Screen shake and effects">✨</button><button id="btnSound" class="iconbtn" type="button" aria-label="Mute">🔊</button><button id="btnSettings" class="iconbtn" type="button" aria-label="Settings">⚙</button></span></div>
   <div class="logo">DEAD<span>SPAN</span><span class="sub">OUTPOST</span></div>
   <div class="tag">Merge turrets. Hold the wall. Survive the night.</div>
   <div class="lvl">NIGHT <b id="menuLevel">1</b><small id="menuBoss"></small></div>
@@ -41,7 +41,8 @@
     <button id="btnPass">🎖 Pass<i id="passDot"></i></button>
     <button id="btnRanks">🏆 Ranks</button>
   </div>
-  <div class="how">Tap DEPLOY for turrets · Drag two of the same number together to merge · Tap supply drops</div>
+  <button id="btnBoard" class="boardbtn" type="button">🏆 Leaderboard</button>
+  <div class="how" id="menuHow">Tap DEPLOY for turrets · Drag two of the same number together to merge · Tap supply drops</div>
   <div id="moreGames"></div>
   <footer><a href="privacy.html">Privacy</a> · <a href="credits.html">Credits</a></footer>
 </section>
@@ -50,6 +51,7 @@
   <div class="hbar">
     <span class="pill lvlpill"><b id="hudLevel">NIGHT 1</b></span>
     <span class="hudright">
+      <button id="btnPause" class="iconbtn" type="button" aria-label="Pause">⏸</button>
       <button id="btnFxHud" class="iconbtn" type="button" aria-label="Screen shake and effects">✨</button>
       <span class="pill coinpill"><img src="assets/img/coin.webp" alt="" onerror="this.outerHTML='🪙'"> <b id="hudCoins">0</b></span>
     </span>
@@ -68,6 +70,7 @@
     <div class="resmark" id="resMark">☠</div>
     <h1 id="resTitle">SURVIVED!</h1>
     <p id="resSub"></p>
+    <div class="scoreline"><small>SCORE</small><b id="resScore">0</b><span id="resBest">BEST 0</span></div>
     <div class="stats">
       <div><b id="resKills">0</b><small>kills</small></div>
       <div><b id="resWave">0/8</b><small>wave</small></div>
@@ -77,7 +80,9 @@
     <button id="btnDouble" class="ad">▶ Watch ad: DOUBLE coins</button>
     <button id="btnRevive" class="ad">▶ Watch ad: REBUILD wall</button>
     <button id="btnShareScore" class="share">📣 Beat my score</button>
+    <p id="resBoard" class="boardnote"></p>
     <button id="btnNext" class="big">NEXT ▶</button>
+    <button id="btnBoardResult" type="button">🏆 Leaderboard</button>
     <button id="btnMenu" class="ghost">Menu</button>
   </div>
 </section>
@@ -115,8 +120,42 @@
   <button class="ghost" data-close>Close</button>
 </div></div>
 
+<div id="coach" hidden><div class="coachcard"><b id="coachTitle"></b><p id="coachBody"></p></div></div>
+
+<div id="pauseOv"><div class="pausepanel">
+  <b>PAUSED</b>
+  <small>The wall will hold.</small>
+  <button id="btnResume" class="big" type="button">RESUME</button>
+  <button id="btnPauseSettings" type="button">Settings</button>
+  <button id="btnLeave" class="ghost" type="button">Leave night</button>
+</div></div>
+
+<div id="settings" class="modal"><div class="sheet">
+  <h2>Settings</h2>
+  <label class="vol">Volume <b id="volNum">80</b>
+    <input id="volRange" type="range" min="0" max="100" step="1" value="80" aria-label="Volume">
+  </label>
+  <button id="setMute" type="button">Mute</button>
+  <button id="setFx" type="button">Effects</button>
+  <button class="ghost" data-close type="button">Close</button>
+</div></div>
+
+<div id="board" class="modal"><div class="sheet">
+  <h2>Leaderboard</h2>
+  <div class="nickrow"><span id="nickAvatar" aria-hidden="true"></span><b id="nickName">Brave Finch</b><button id="btnReroll" type="button">New nickname</button></div>
+  <p class="note">Names come from a word list. Nothing is typed in.</p>
+  <div class="tabs">
+    <button id="tabWeek" class="tab on" type="button">Weekly</button>
+    <button id="tabAll" class="tab" type="button">All-time</button>
+  </div>
+  <p id="boardWeek" class="note"></p>
+  <div id="boardList" class="lb"></div>
+  <p id="boardNote" class="note"></p>
+  <button class="ghost" data-close type="button">Close</button>
+</div></div>
+
 <div id="toast"></div>
 </div>
-<script type="module" src="js/main.js?v16"></script>
+<script type="module" src="js/main.js?v17"></script>
 </body>
 </html>

@@ -76,7 +76,7 @@ export class Game {
     SPR.shadow = mk(64, 24, x => { const g = x.createRadialGradient(32, 32, 2, 32, 32, 32); g.addColorStop(0, 'rgba(0,0,0,.55)'); g.addColorStop(1, 'rgba(0,0,0,0)'); x.fillStyle = g; x.scale(1, 24 / 64); x.beginPath(); x.arc(32, 32, 32, 0, 7); x.fill(); }, 1);
     this.ghosts = []; this.shx = this.shy = 0; this.fps = 60; this.frames = 0; this.fpsT0 = performance.now();
     this.parts = []; this.pops = []; this.shots = []; this.fx = []; this.zs = []; this.drops = []; this.blobs = [];
-    this.state = 'idle'; this.t = 0; this.shake = 0; this.drag = null;
+    this.state = 'idle'; this.t = 0; this.shake = 0; this.kickX = 0; this.hitStop = 0; this.drag = null;
     // 2 full, 1 reduced (no shake), 0 minimal. Visual only — never touches damage, spawns or costs.
     this.fxLevel = 2; this.vseed = 0x9e3779b9; this.veil = 0; this.veilCol = '120,16,16'; this.wasClear = true; this.fog = null;
     this.motes = Array.from({ length: 16 }, (_, i) => ({ x: (i * 47 + 13) % W, y: (i * 83 + 20) % 520, s: 0.8 + (i % 5) * 0.35, p: i * 0.7, v: 8 + (i % 4) * 3 }));
@@ -124,10 +124,12 @@ export class Game {
     this.scrap = 30 + 15 * (up.scrap || 0); this.deploys = 0; this.coins = 0; this.kills = 0;
     this.wave = 0; this.spawnQ = []; this.spawnT = 0; this.waveGap = 2.2; this.perks = {}; this.perkLog = []; this.perkShownFor = 0;
     this.combo = 0; this.comboT = 0; this.frenzy = 0; this.dropT = 6; this.over = false; this.bestTier = 1;
-    this.breakPending = false; this.gapBreakSent = false; this.wasClear = true; this.veil = 0;
+    this.breakPending = false; this.gapBreakSent = false; this.wasClear = true; this.veil = 0; this.hitStop = 0;
     this.zs.length = 0; this.shots.length = 0; this.fx.length = 0; this.parts.length = 0; this.pops.length = 0; this.drops.length = 0; this.blobs.length = 0;
     this.R = mulberry(N * 104729 + 7);
-    this.place(Math.min(5, 1 + Math.floor((N - 1) / 4))); this.place(1);
+    // Front row, so the first guns sit on the wall the player is defending.
+    const starter = Math.min(5, 1 + Math.floor((N - 1) / 4));
+    this.place(starter, 2); this.place(1, starter === 1 ? 1 : 3);
   }
   start(N, up) { const sc = this.fairScale(N, up); this.setupNight(N, up, {}, sc); this.state = 'play'; this.last = performance.now(); }
   /* Never-impossible check: a handicapped bot (slow, misses drops, -30% damage) plays the night silently.
@@ -188,7 +190,8 @@ export class Game {
     this.slots[to] = { lv, cd: 0, ang: -Math.PI / 2, kick: 0, born: 0.35 }; this.bestTier = Math.max(this.bestTier, lv);
     const p = this.slotPos(to); this.burst(p.x, p.y, TIERS[lv].col, 26, 260); this.burst(p.x, p.y, '#fff', 8, 160);
     this.pop(p.x, p.y - 36, `${TIERS[lv].name.toUpperCase()}!`, TIERS[lv].col, 22 + lv * 1.5);
-    this.addShake(2 + lv * 0.6); SFX.gateGood(); haptic(lv >= 5 ? 'heavy' : 'medium');
+    if (!SIM) this.fx.push({ k: 'ring', x: p.x, y: p.y, r: 34 + lv * 4, t: 0, life: 0.28, col: TIERS[lv].col });
+    this.addShake(3 + lv * 0.7, p.x); this.punch(0.055); SFX.gateGood(); haptic(lv >= 5 ? 'heavy' : 'medium');
     !SIM && this.hooks.onMerge && this.hooks.onMerge(lv);
   }
   comboMult() { return 1 + Math.min(2, Math.floor(this.combo / 10) * 0.25); }
@@ -197,12 +200,17 @@ export class Game {
   buildWave() {
     const N = this.N, w = this.wave, R = this.R; const q = [];
     const sw = (this.scale && this.scale.w && this.scale.w[w]) || 1;
-    const hp = (N === 1 ? 6 : N === 2 ? 11 : 15) * Math.pow(1.17, N - 1) * (1 + 0.09 * w) * sw;
-    const n = Math.max(4, Math.round((7 + N * 0.9 + w * 2.2) * Math.sqrt(sw)));
+    // The first minute is a lesson: fewer, softer walkers, then the normal curve.
+    let ease = 1, gap = 1, soft = 1;
+    if (N === 1 && w <= 2) { ease = w === 1 ? 0.5 : 0.75; gap = w === 1 ? 1.65 : 1.2; soft = w === 1 ? 0.72 : 0.88; }
+    else if (N === 1 && w <= 4) { ease = 0.9; gap = 1.08; }
+    else if (N === 2 && w <= 2) { ease = 0.85; gap = 1.12; }
+    const hp = (N === 1 ? 6 : N === 2 ? 11 : 15) * Math.pow(1.17, N - 1) * (1 + 0.09 * w) * sw * soft;
+    const n = Math.max(4, Math.round((7 + N * 0.9 + w * 2.2) * Math.sqrt(sw) * ease));
     for (let i = 0; i < n; i++) {
       let t = 'walker'; const r = R();
       if (N >= 2 && r < 0.22) t = 'runner'; else if (N >= 3 && w >= 2 && r < 0.3 + Math.min(N, 20) * 0.004) t = 'brute'; else if (N >= 3 && r < 0.4) t = 'spitter';
-      q.push({ t, hp, delay: (i === 0 ? 0 : rnd(0.25, 0.75) * (t === 'brute' ? 1.6 : 1)) * Math.max(0.5, 1 - N * 0.02) });
+      q.push({ t, hp, delay: (i === 0 ? 0 : rnd(0.25, 0.75) * (t === 'brute' ? 1.6 : 1) * gap) * Math.max(0.5, 1 - N * 0.02) });
     }
     if (w === this.info.waves && this.info.boss) q.push({ t: 'boss', hp: hp * (40 + N * 4) * ((this.scale && this.scale.boss) || 1), delay: 1.5 });
     if (w === this.info.waves && !this.info.boss) for (let i = 0; i < Math.round((6 + N) * Math.sqrt(sw)); i++) q.push({ t: R() < 0.5 ? 'runner' : 'walker', hp, delay: 0.12 }); // final rush
@@ -239,7 +247,25 @@ export class Game {
       this.parts.push({ x, y, vx: Math.cos(a) * s, vy: Math.sin(a) * s - this.vr(10, 70), life: this.vr(0.16, 0.42), t: 0, col, r: this.vr(1.1, 2.4), g, round: 1 });
     }
   }
-  addShake(v) { if (SIM || (this.fxLevel ?? 2) < 2) return; this.shake = Math.min(14, this.shake + v); }
+  addShake(v, x) {
+    if (SIM || (this.fxLevel ?? 2) < 2) return;
+    this.shake = Math.min(16, this.shake + v);
+    if (x != null) this.kickX = Math.max(-8, Math.min(8, this.kickX + (x - W / 2) / (W / 2) * v * 0.45));
+  }
+  // Brief freeze on the hits that should feel heavy. Visual time only; the fairness sim never calls this.
+  punch(sec) {
+    if (SIM || (this.fxLevel ?? 2) <= 0) return;
+    const s = (this.fxLevel ?? 2) >= 2 ? sec : sec * 0.45;
+    this.hitStop = Math.min(0.12, Math.max(this.hitStop, s));
+  }
+  muzzle(x, y, ang, col) {
+    if (SIM || (this.fxLevel ?? 2) <= 0) return;
+    const n = (this.fxLevel ?? 2) >= 2 ? 4 : 2;
+    for (let i = 0; i < n && this.parts.length < 200; i++) {
+      const a = ang + this.vr(-0.45, 0.45), s = this.vr(50, 160);
+      this.parts.push({ x, y, vx: Math.cos(a) * s, vy: Math.sin(a) * s, life: this.vr(0.07, 0.16), t: 0, col, r: this.vr(1.2, 2.3), round: 1 });
+    }
+  }
   hitFx(x, y, col) { if (SIM || (this.fxLevel ?? 2) <= 0 || this.fx.length > 48) return; this.fx.push({ k: 'hit', x, y, t: 0, life: 0.08, col: col || '#fff' }); }
 
   hurt(z, d, crit) {
@@ -248,7 +274,7 @@ export class Game {
     if (fx > 0) z.flash = crit ? 0.12 : 0.09;
     if (!SIM && fx >= 1 && (crit || ((z.numT || 0) <= 0 && this.pops.length < 16))) {
       const n = Math.max(1, Math.round(d));
-      this.pop(z.x + (SIM ? 0 : this.vr(-6, 6)), z.y - z.r - 4, crit ? 'CRIT ' + n : String(n), crit ? '#ffd0a8' : '#fff6e8', crit ? 15 : 11, crit ? 0.7 : 0.48);
+      this.pop(z.x + (SIM ? 0 : this.vr(-6, 6)), z.y - z.r - 4, crit ? 'CRIT ' + n : String(n), crit ? '#ffd0a8' : '#fff6e8', crit ? 18 : 13, crit ? 0.7 : 0.5);
       if (!crit) z.numT = 0.12;
     }
     if (z.hp <= 0) this.kill(z);
@@ -260,7 +286,8 @@ export class Game {
     this.scrap += s; this.coins += z.t === 'boss' ? 60 + this.N * 10 : z.t === 'brute' ? 3 : 1;
     this.burst(z.x, z.y, this.killCol(0), z.t === 'boss' ? 60 : z.t === 'brute' ? 20 : 8, z.t === 'boss' ? 380 : 180); this.burst(z.x, z.y, this.killCol(1), 5, 120);
     this.spark(z.x, z.y, z.t === 'boss' ? '#ffd27a' : '#e7f0c4', z.t === 'boss' ? 16 : z.t === 'brute' ? 8 : 5, z.t === 'boss' ? 260 : 150, 520);
-    if (z.t === 'boss' || z.t === 'brute') { this.addShake(z.t === 'boss' ? 14 : 4); SFX.boom(); haptic('heavy'); this.pop(z.x, z.y - 20, '+' + s, '#facc15', 22); } else SFX.kill();
+    if (z.t === 'boss' || z.t === 'brute') { this.addShake(z.t === 'boss' ? 14 : 6, z.x); this.punch(z.t === 'boss' ? 0.11 : 0.07); SFX.boom(); haptic('heavy'); this.pop(z.x, z.y - 20, '+' + s, '#facc15', 22); }
+    else { this.addShake(1.6, z.x); this.punch(0.04); SFX.kill(); }
     if (this.combo % 10 === 0) { this.pop(200, this.wallY - 40, `COMBO ×${this.comboMult().toFixed(1)}`, '#facc15', 24); haptic('light'); }
   }
   collectDrop(d) {
@@ -275,8 +302,8 @@ export class Game {
   win() { if (this.over) return; this.over = true; this.state = 'end'; SFX.win(); haptic('success'); const bonus = 40 + this.N * 12 + (this.info.boss ? 80 + this.N * 10 : 0) + Math.round(this.wall / this.wallMax * 30); this.coins += bonus; this.veil = 0.42; this.veilCol = '170,130,40'; if (SIM) return; const bn = (this.cos && this.cos.banner) || {}; this.pop(200, this.wallY - 120, bn.t || 'DAWN!', bn.c || '#facc15', 44); this.burst(200, this.wallY - 60, '#facc15', 40, 300); setTimeout(() => this.hooks.onEnd({ win: true, N: this.N, coins: this.coins, bonus, kills: this.kills, wave: this.wave, waves: this.info.waves, tier: this.bestTier, wallPct: this.wall / this.wallMax }), 1000); }
 
   // ---------- update ----------
-  update(dt) {
-    this.t += dt;
+  tickJuice(dt, advanceClock) {
+    if (advanceClock) this.t += dt;
     if (this.veil > 0) this.veil = Math.max(0, this.veil - dt * 0.85);
     for (const p of this.parts) { p.t += dt; if (p.g) p.vy += p.g * dt; p.x += p.vx * dt; p.y += p.vy * dt; p.vx *= 0.92; p.vy *= 0.92; }
     this.parts = this.parts.filter(p => p.t < p.life);
@@ -285,6 +312,15 @@ export class Game {
     for (const f of this.fx) f.t += dt; this.fx = this.fx.filter(f => f.t < f.life);
     for (const g of this.ghosts) g.t += dt; if (this.ghosts.length) this.ghosts = this.ghosts.filter(g => g.t < GHOST_T);
     this.shake *= Math.pow(0.02, dt);
+    this.kickX *= Math.pow(0.04, dt);
+  }
+  update(dt) {
+    if (!SIM && this.hitStop > 0 && this.state === 'play') {
+      this.hitStop = Math.max(0, this.hitStop - dt);
+      this.tickJuice(dt * 0.22, true);
+      return;
+    }
+    this.tickJuice(dt, this.state === 'play');
     if (this.state !== 'play') return;
     if (AUTOPLAY && !SIM) this.autopilot();
 
@@ -309,7 +345,7 @@ export class Game {
         if (this.waveGap <= 0) {
           if (this.wave >= this.info.waves) { this.win(); return; }
           if (this.wave > 0 && this.wave % 3 === 0 && !this.perkShownFor) { this.perkShownFor = this.wave; this.offerPerks(); return; }
-          this.perkShownFor = 0; this.wave++; this.spawnQ = this.buildWave(); this.spawnT = 0.3; this.waveGap = 2.0;
+          this.perkShownFor = 0; this.wave++; this.spawnQ = this.buildWave(); this.spawnT = (this.N === 1 && this.wave === 1) ? 2.6 : 0.3; this.waveGap = 2.0;
           !SIM && this.hooks.onWave && this.hooks.onWave(this.wave, this.info.waves, this.wave === this.info.waves && this.info.boss);
         }
       }
@@ -368,6 +404,7 @@ export class Game {
       else if (T.kind === 'tesla') { let cur = tg, pts = [[mx, my]], hit = new Set(); for (let c = 0; c < T.chain && cur; c++) { pts.push([cur.x, cur.y]); hit.add(cur); this.hurt(cur, d * (1 - c * 0.12), isCrit && c === 0); let nx = null, nd = 1e9; for (const z of live) if (!z.dead && !hit.has(z)) { const dd = Math.hypot(z.x - cur.x, z.y - cur.y); if (dd < 120 && dd < nd) { nd = dd; nx = z; } } cur = nx; } this.fx.push({ k: 'zap', pts, t: 0, life: 0.12, col: T.col }); SFX.hit(); }
       else if (T.kind === 'laser') { const ex = mx + Math.cos(s.ang) * 900, ey = my + Math.sin(s.ang) * 900; for (const z of live) { if (z.dead) continue; const t2 = ((z.x - mx) * (ex - mx) + (z.y - my) * (ey - my)) / (900 * 900); if (t2 < 0) continue; const qx = mx + (ex - mx) * t2, qy = my + (ey - my) * t2; if (Math.hypot(z.x - qx, z.y - qy) < z.r + 4) this.hurt(z, d, isCrit); } this.fx.push({ k: 'beam', x1: mx, y1: my, x2: ex, y2: ey, t: 0, life: 0.1, col: T.col }); }
       if (T.kind !== 'tesla') SFX.shoot();
+      if (T.kind !== 'tesla' && (T.rate < 3 || (this.frames & 1))) this.muzzle(mx, my, s.ang, T.col);
     }
     // projectiles
     for (const b of this.shots) {
@@ -381,7 +418,7 @@ export class Game {
         if (Math.random() < 0.6) this.parts.push({ x: b.x, y: b.y, vx: rnd(-20, 20), vy: rnd(-20, 20), life: 0.3, t: 0, col: '#888', r: 2.5 });
         if (!b.tx || Math.hypot(tx - b.x, ty - b.y) < 10) {
           b.dead = true; for (const z of this.zs) if (!z.dead && Math.hypot(z.x - b.x, z.y - b.y) < b.splash + z.r) this.hurt(z, b.d, false);
-          this.burst(b.x, b.y, '#ff9f1a', 16, 220); this.burst(b.x, b.y, '#ffe066', 6, 140); this.spark(b.x, b.y, '#ffd27a', 8, 210, 260); this.fx.push({ k: 'ring', x: b.x, y: b.y, r: b.splash, t: 0, life: 0.25 }); this.addShake(1.5); SFX.boom();
+          this.burst(b.x, b.y, '#ff9f1a', 16, 220); this.burst(b.x, b.y, '#ffe066', 6, 140); this.spark(b.x, b.y, '#ffd27a', 8, 210, 260); this.fx.push({ k: 'ring', x: b.x, y: b.y, r: b.splash, t: 0, life: 0.25 }); this.addShake(2.4, b.x); this.punch(0.035); SFX.boom();
         }
       }
     }
@@ -389,7 +426,7 @@ export class Game {
     this.zs = this.zs.filter(z => !z.dead);
   }
   hitWall(d, x) {
-    this.wall -= d; this.addShake(1 + d * 0.8); SFX.bite(); haptic(d >= 4 ? 'heavy' : 'rigid');
+    this.wall -= d; this.addShake(1.4 + d * 0.9, x); this.punch(d >= 4 ? 0.05 : 0.028); SFX.bite(); haptic(d >= 4 ? 'heavy' : 'rigid');
     this.burst(x, this.wallY, '#a8a29e', 6, 120); this.spark(x, this.wallY, '#e7d3b0', 4, 90, 360);
     this.pop(x, this.wallY - 14, '-' + d, '#ff4d4d', 16 + d);
     if ((this.fxLevel ?? 2) > 0) { this.veil = Math.min(0.4, (this.veil || 0) + 0.1 + d * 0.035); this.veilCol = '140,24,18'; }
@@ -548,7 +585,7 @@ export class Game {
   render() {
     const c = this.ctx, H = this.H;
     // Shake offset uses the visual RNG so it does not consume gameplay rolls.
-    this.shx = (this.vr() - 0.5) * this.shake; this.shy = (this.vr() - 0.5) * this.shake; this.base();
+    this.shx = (this.vr() - 0.5) * this.shake + this.kickX; this.shy = (this.vr() - 0.5) * this.shake; this.base();
     this.drawBg(c);
     this.drawAtmosphere(c);
     // drops
@@ -609,7 +646,7 @@ export class Game {
       const a = 1 - f.t / f.life; c.globalAlpha = a;
       if (f.k === 'zap') { c.strokeStyle = f.col; c.lineWidth = 3; c.beginPath(); f.pts.forEach(([x, y], i) => { const jx = i ? rnd(-6, 6) : 0; i ? c.lineTo(x + jx, y + rnd(-6, 6)) : c.moveTo(x, y); }); c.stroke(); c.strokeStyle = '#fff'; c.lineWidth = 1; c.stroke(); }
       else if (f.k === 'beam') { c.strokeStyle = f.col; c.lineWidth = 7 * a; c.beginPath(); c.moveTo(f.x1, f.y1); c.lineTo(f.x2, f.y2); c.stroke(); c.strokeStyle = '#fff'; c.lineWidth = 2; c.stroke(); }
-      else if (f.k === 'ring') { c.strokeStyle = '#ffb347'; c.lineWidth = 3; c.beginPath(); c.arc(f.x, f.y, f.r * (0.4 + 0.6 * f.t / f.life), 0, 7); c.stroke(); }
+      else if (f.k === 'ring') { c.strokeStyle = f.col || '#ffb347'; c.lineWidth = 3; c.beginPath(); c.arc(f.x, f.y, f.r * (0.4 + 0.6 * f.t / f.life), 0, 7); c.stroke(); }
       else if (f.k === 'hit') { c.globalCompositeOperation = 'lighter'; c.fillStyle = '#fff6d8'; c.beginPath(); c.arc(f.x, f.y, 8 * a, 0, 7); c.fill(); c.globalCompositeOperation = 'source-over'; }
     }
     c.globalAlpha = 1;

@@ -1,12 +1,14 @@
 // Deadspan: Outpost: runtime config. Monetisation is OFF until filled in.
 export const CFG = {
   GAME_NAME: 'Deadspan: Outpost',
-  VERSION: '0.1.1',
+  VERSION: '0.1.2',
   BOT_USERNAME: 'DeadspanGameBot',     // same bot as Deadspan
   MINI_APP_SHORT_NAME: '',     // e.g. 'outpost' (via /newapp on the same bot)
   ADSGRAM_BLOCK_ID: '',        // separate AdsGram Rewarded block for this game
   ADSGRAM_DEBUG: false,
   BACKEND_URL: 'https://deadspan-bot.curtis-robert-rc.workers.dev',  // shared Deadspan Cloudflare Worker
+  // Shared cross-platform leaderboard. One base URL; the service is a separate project.
+  ARCADE_URL: 'https://deadspan-arcade.netlify.app',
   // Leaderboards (needs Telegram so initData can be checked). In a normal browser the Ranks tab still shows personal bests.
   LEADERBOARDS: true,
   // Telegram Stars products: COSMETIC ONLY (no coins, no power), fixed contents, no random rewards (UK loot-box safe).

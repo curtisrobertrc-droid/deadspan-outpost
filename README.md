@@ -21,7 +21,13 @@ More from Deadspan Arcade: [Deadspan](https://curtisrobertrc-droid.github.io/dea
 ## Y8 build
 The root `index.html` is the GitHub Pages / Telegram / itch.io / Kongregate build. It does not load the Y8 SDK and does not request ads (the Kongregate submission has no third-party ads).
 
-`python3 tools/build_y8.py` writes `dist/y8/` and `dist/deadspan-outpost-y8.zip` with `index.html` at the zip root. That copy sets `window.PORTAL = 'y8'` and loads `https://cdn.y8.com/minimal-sdk/2-0/y8.min.js`. Ads (interstitial between waves and at game over, rewarded on the existing double-coins / rebuild-wall / daily-double buttons) run only in that build. Gameplay pauses and the synth mutes inside the SDK's before-ad callback, and resumes in the after-ad callback.
+`python3 tools/build_y8.py` writes both release zips, each with `index.html` at the archive root:
+
+- `dist/deadspan-outpost-web.zip` is the ads-off build (GitHub Pages, itch.io, Telegram, Kongregate). It does not load the Y8 SDK.
+- `dist/deadspan-outpost-y8.zip` (and `dist/y8/`) sets `window.PORTAL = 'y8'` and loads `https://cdn.y8.com/minimal-sdk/2-0/y8.min.js`. Ads (interstitial between waves and at game over, rewarded on the existing double-coins / rebuild-wall / daily-double buttons) run only in that build. Gameplay pauses and the synth mutes inside the SDK's before-ad callback, and resumes in the after-ad callback.
+
+## Shared leaderboard
+`CFG.ARCADE_URL` in `js/config.js` is the only base URL (default `https://deadspan-arcade.netlify.app`). The game posts `{game:'outpost', nickname, avatar, score, platform, runMs}` to `POST /api/scores` and reads `GET /api/scores?game=outpost&period=week|all&limit=20`. Nicknames are two words picked from `GET /api/nickname-words` (or the built-in list if that request fails). There is no text field for a name. The platform is `itch`, `y8`, `web`, `telegram` or `arcade`, from the hostname, with Telegram and `?arcade=1` as the cases a hostname cannot see. Inside a Deadspan Arcade iframe the game also does `window.parent.postMessage({type:'deadspan-arcade:score', score}, '*')` on game over. `?arcade=1` hides the Telegram invite and every watch-ad button. If the board cannot be reached, the run still ends and the best score stays on the device. The service needs to allow the game's origin (`Access-Control-Allow-Origin`) on `GET /api/nickname-words`, `GET /api/scores` and `POST /api/scores`, including the OPTIONS preflight for the JSON post. Until that is in place the browser logs the failed fetch and the game keeps the built-in word list.
 
 ## Dev
 - `?bot=1` self-play bot (auto deploy, merge, pick perks), used for balancing, screenshots and clips. `?devads=1` previews ad buttons with a fake ad.
