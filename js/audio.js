@@ -1,11 +1,22 @@
 // Tiny WebAudio synth — no audio files needed.
-let ctx = null, master = null, on = true, muted = false;
-export function setSound(v) { on = v; }
-export function setAdMute(m) { muted = !!m; try { if (master) master.gain.value = muted ? 0 : 0.25; } catch (e) {} }
+let ctx = null, master = null, on = true, muted = false, volume = 0.8;
+function targetGain() { return (!on || muted) ? 0 : 0.25 * Math.max(0, Math.min(1, volume)); }
+function applyGain() {
+  try {
+    if (!master || !ctx) return;
+    const g = targetGain();
+    master.gain.cancelScheduledValues(ctx.currentTime);
+    master.gain.setTargetAtTime(g, ctx.currentTime, 0.015);
+  } catch (e) {}
+}
+export function setSound(v) { on = !!v; applyGain(); }
+export function setVolume(v) { volume = Math.max(0, Math.min(1, Number(v) || 0)); applyGain(); }
+export function getVolume() { return volume; }
+export function setAdMute(m) { muted = !!m; applyGain(); }
 // iOS: resume the AudioContext on touchend
 document.addEventListener('touchend', () => { if (ctx && ctx.state === 'suspended') ctx.resume(); }, { passive: true });
 function ac() {
-  if (!ctx) { try { ctx = new (window.AudioContext || window.webkitAudioContext)(); master = ctx.createGain(); master.gain.value = muted ? 0 : 0.25; master.connect(ctx.destination); } catch (e) { return null; } }
+  if (!ctx) { try { ctx = new (window.AudioContext || window.webkitAudioContext)(); master = ctx.createGain(); master.gain.value = targetGain(); master.connect(ctx.destination); } catch (e) { return null; } }
   if (ctx.state === 'suspended') ctx.resume();
   return ctx;
 }
@@ -29,9 +40,9 @@ function noise(name, dur, vol = 0.4, gap = 60) {
   s.connect(f); f.connect(g); g.connect(master); s.start(t);
 }
 export const SFX = {
-  shoot: () => tone('shoot', 900, 300, 0.05, 'square', 0.05, 70),
-  hit: () => tone('hit', 300, 120, 0.06, 'triangle', 0.12, 35),
-  kill: () => tone('kill', 220, 60, 0.12, 'sawtooth', 0.12, 45),
+  shoot: () => tone('shoot', 880, 280, 0.045, 'square', 0.07, 55),
+  hit: () => tone('hit', 340, 140, 0.05, 'triangle', 0.14, 30),
+  kill: () => { tone('kill', 240, 70, 0.11, 'sawtooth', 0.16, 40); noise('killn', 0.08, 0.18, 40); },
   gateGood: () => { tone('g1', 520, 1040, 0.15, 'triangle', 0.3, 0); setTimeout(() => tone('g2', 780, 1560, 0.15, 'triangle', 0.25, 0), 70); },
   gateBad: () => tone('gb', 300, 90, 0.3, 'sawtooth', 0.25, 0),
   boom: () => noise('boom', 0.45, 0.6, 80),

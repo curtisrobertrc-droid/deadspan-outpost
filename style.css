@@ -268,6 +268,50 @@ button:focus-visible{outline:2px solid #ffd36b;outline-offset:2px}
   .stats{gap:4px}
 }
 @media (prefers-reduced-motion:reduce){
-  .screen.on,#waveBanner.on .plate,button.big,.card,.day.now,.rw.can,#wallMeter.low{animation:none}
+  .screen.on,#waveBanner.on .plate,button.big,.card,.day.now,.rw.can,#wallMeter.low,.coachcard,#btnDeploy.hint{animation:none}
   #waveBanner.on .plate{opacity:1;transform:none}
+}
+
+/* ===== second pass: settings, pause, coach, score, leaderboard ===== */
+button.boardbtn{width:min(280px,100%);font-size:15px;padding:10px 16px}
+.scoreline{display:flex;flex-direction:column;align-items:center;gap:2px;background:rgba(8,12,22,.45);border:1px solid rgba(255,214,140,.28);border-radius:14px;padding:8px 10px 10px}
+.scoreline small{font-size:11px;letter-spacing:1.4px;font-weight:900;opacity:.75}
+.scoreline b{font-size:40px;line-height:1;color:#ffe08a;-webkit-text-stroke:1.5px #3a2600;paint-order:stroke fill;text-shadow:0 3px 0 #3a2600;font-variant-numeric:tabular-nums}
+.scoreline span{font-size:13px;font-weight:800;letter-spacing:.4px;color:#c9d4e8}
+.scoreline span.fresh{color:#9cf05a}
+.boardnote{margin:0;font-size:12px;opacity:.75;min-height:1em}
+#btnBoardResult{background:linear-gradient(#3a4d78,#26365a)}
+#coach{position:absolute;left:12px;right:12px;bottom:calc(96px * var(--ui));z-index:7;display:flex;justify-content:center;pointer-events:none}
+#coach[hidden]{display:none}
+.coachcard{max-width:300px;background:linear-gradient(#2b3c60,#18223a);border:3px solid #ffd36b;border-radius:16px;padding:10px 14px;text-align:center;box-shadow:0 8px 0 #0a0f18,0 12px 24px rgba(0,0,0,.35);animation:bannerIn .35s cubic-bezier(.16,1.2,.32,1)}
+.coachcard b{display:block;font-size:16px}
+.coachcard p{margin:4px 0 0;font-size:13px;font-weight:700;opacity:.92}
+#btnDeploy.hint{animation:pulse .9s ease-in-out infinite}
+#btnDeploy.pop{animation:deployPop .22s ease-out}
+@keyframes deployPop{50%{transform:scale(1.06)}}
+#btnPause{width:calc(44px * var(--ui));height:calc(44px * var(--ui));min-width:44px;min-height:44px;padding:0;pointer-events:auto;flex:none;font-size:calc(16px * var(--ui));border-radius:calc(12px * var(--ui))}
+#pauseOv{background:rgba(8,12,24,.72)}
+#pauseOv .pausepanel{display:flex;flex-direction:column;align-items:center;gap:10px;width:min(300px,88%);background:linear-gradient(#2b3c60,#18223a);border:3px solid #0a0f18;border-radius:20px;padding:18px 16px 14px;box-shadow:0 8px 0 #0a0f18}
+#pauseOv .pausepanel b{font-size:calc(36px * var(--ui));-webkit-text-stroke:2px #0a0f18;paint-order:stroke fill}
+#pauseOv .pausepanel small{display:block;margin:0 0 4px;font-size:14px}
+#pauseOv .pausepanel button{width:100%;font-size:16px;text-shadow:0 2px 0 rgba(0,0,0,.45)}
+#pauseOv .pausepanel button.big{font-size:24px}
+.vol{display:flex;flex-wrap:wrap;align-items:center;gap:8px;font-weight:800}
+.vol b{margin-left:auto;color:#ffd84a;font-variant-numeric:tabular-nums}
+.vol input{flex:1 0 100%;width:100%;accent-color:#f0b800;touch-action:pan-x;height:28px}
+#settings,#board{z-index:60}
+.nickrow{display:flex;align-items:center;gap:8px}
+.nickrow b{flex:1;text-align:left}
+.nickrow button{font-size:13px;padding:8px 10px}
+#nickAvatar{width:36px;height:36px;display:inline-flex;align-items:center;justify-content:center;font-size:22px;background:#1b2740;border:2px solid #0a0f18;border-radius:10px}
+.lbr .av{width:28px;text-align:center;font-size:18px;flex:none}
+body.arcade button.ad,body.arcade #btnInvite,body.arcade #btnShareScore,body.arcade #btnShareInvite{display:none !important}
+@media (max-width:420px){
+  .scoreline b{font-size:34px}
+  .row button{font-size:13px;padding:10px 8px}
+}
+@media (max-height:560px){
+  .scoreline{padding:4px 8px}
+  .scoreline b{font-size:28px}
+  #coach{bottom:calc(78px * var(--ui))}
 }
