@@ -1,6 +1,6 @@
 // Rewarded ads. AdsGram integration is ready but disabled until CFG.ADSGRAM_BLOCK_ID is set.
 import { CFG, DEV_FAKE_ADS } from './config.js';
-import { inTelegram } from './platform.js?v4';
+import { inTelegram } from './platform.js?v5';
 import { IS_PORTAL, PortalAds } from './portal.js?v4';
 
 let controller = null, loading = null;

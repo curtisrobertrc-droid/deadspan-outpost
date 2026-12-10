@@ -1,5 +1,7 @@
 // Telegram WebApp wrapper + persistence (localStorage, mirrored to Telegram CloudStorage when available).
 import { store } from './portal.js?v4';
+import { CFG } from './config.js';
+import { miniAppLink } from './challenge.js?v1';
 const W = window.Telegram && window.Telegram.WebApp;
 export const tg = W || null;
 export const inTelegram = !!(W && W.initData);
@@ -64,9 +66,10 @@ export function save(data) {
 }
 
 export function inviteLink(botUsername) {
-  const bot = botUsername || DEFAULT_BOT;
+  const bot = botUsername || (CFG && CFG.BOT_USERNAME) || DEFAULT_BOT;
   const uid = userId();
-  return uid ? `https://t.me/${bot}?startapp=ref_${uid}` : `https://t.me/${bot}?startapp`;
+  const short = (CFG && CFG.MINI_APP_SHORT_NAME) || '';
+  return miniAppLink(bot, short, uid ? `ref_${uid}` : '');
 }
 
 async function copyText(s) {
@@ -82,23 +85,37 @@ async function copyText(s) {
 
 // Share a challenge / invite: prepared Telegram message if we have one, else t.me/share, else navigator.share, else copy the link.
 export async function shareInvite(botUsername, text, opts = {}) {
-  const link = inviteLink(botUsername);
+  const link = opts.link || inviteLink(botUsername);
   const title = opts.title || 'Deadspan: Outpost';
   if (inTelegram && tg && typeof tg.shareMessage === 'function' && opts.preparedId) {
+    let sent = null;
     try {
-      const ok = await new Promise(res => {
-        try { tg.shareMessage(String(opts.preparedId), sent => res(!!sent)); } catch (e) { res(false); }
+      sent = await new Promise((res, rej) => {
+        try { tg.shareMessage(String(opts.preparedId), ok => res(!!ok)); } catch (e) { rej(e); }
       });
-      if (ok) return { ok: true, method: 'shareMessage', link };
-    } catch (e) {}
+    } catch (e) { sent = null; }
+    if (sent === true) return { ok: true, method: 'shareMessage', link };
+    // A dismiss is not a failure of the method. Don't open a second share sheet.
+    if (sent === false) return { ok: false, method: 'shareMessage', aborted: true, link };
   }
   const shareUrl = `https://t.me/share/url?url=${encodeURIComponent(link)}&text=${encodeURIComponent(text)}`;
   if (inTelegram && tg && tg.openTelegramLink) {
     try { tg.openTelegramLink(shareUrl); return { ok: true, method: 'telegram', link }; } catch (e) {}
   }
   if (navigator.share) {
-    try { await navigator.share({ title, text, url: link }); return { ok: true, method: 'share', link }; }
-    catch (e) { if (e && e.name === 'AbortError') return { ok: false, method: 'share', aborted: true, link }; }
+    const data = { title, text, url: link };
+    const file = opts.file || null;
+    const withFile = file && (!navigator.canShare || navigator.canShare({ files: [file] }));
+    try {
+      await navigator.share(withFile ? Object.assign({}, data, { files: [file] }) : data);
+      return { ok: true, method: 'share', link };
+    } catch (e) {
+      if (e && e.name === 'AbortError') return { ok: false, method: 'share', aborted: true, link };
+      if (withFile) {
+        try { await navigator.share(data); return { ok: true, method: 'share', link }; }
+        catch (e2) { if (e2 && e2.name === 'AbortError') return { ok: false, method: 'share', aborted: true, link }; }
+      }
+    }
   }
   const copied = await copyText(text ? `${text}\n${link}` : link);
   return { ok: copied, method: 'copy', link };
