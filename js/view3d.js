@@ -7,9 +7,9 @@ const MAX_Z = 72;
 const SLOT_N = 15;
 
 const QUAL = {
-  low:    { dpr: 1,    bloom: false, bloomScale: 0.25, shadows: false, grass: 28,  trees: 6,  rocks: 10, dust: 24,  fires: 1, muzzle: 0, boom: 0, cars: 3 },
-  medium: { dpr: 1.15, bloom: true,  bloomScale: 0.33, shadows: false, grass: 72,  trees: 9,  rocks: 16, dust: 70,  fires: 2, muzzle: 2, boom: 1, cars: 5 },
-  high:   { dpr: 1.35, bloom: true,  bloomScale: 0.4, shadows: true,  grass: 110, trees: 12, rocks: 22, dust: 110, fires: 3, muzzle: 3, boom: 2, cars: 6 },
+  low:    { dpr: 1,    bloom: false, bloomScale: 0.25, shadows: false, grass: 12, trees: 4,  rocks: 6,  dust: 16, fires: 1, muzzle: 0, boom: 0, cars: 3, tex: 512,  tongues: 2 },
+  medium: { dpr: 1.1,  bloom: true,  bloomScale: 0.3,  shadows: false, grass: 36, trees: 7,  rocks: 10, dust: 36, fires: 2, muzzle: 2, boom: 1, cars: 4, tex: 512,  tongues: 3 },
+  high:   { dpr: 1.35, bloom: true,  bloomScale: 0.4,  shadows: true,  grass: 72, trees: 10, rocks: 16, dust: 72, fires: 3, muzzle: 3, boom: 2, cars: 6, tex: 1024, tongues: 3 },
 };
 
 const BIOMES = [
@@ -23,7 +23,7 @@ const BIOMES = [
 const ZVIS = {
   walker:   { h: 1.62, shoulder: 0.46, col: '#6d8f48', step: 7.5 },
   runner:   { h: 1.5,  shoulder: 0.34, col: '#c4493a', step: 11 },
-  brute:    { h: 2.25, shoulder: 0.78, col: '#4c5270', step: 5.2 },
+  brute:    { h: 2.45, shoulder: 0.95, col: '#3e4460', step: 4.6, hunch: 1 },
   spitter:  { h: 1.55, shoulder: 0.42, col: '#2f8f72', step: 6.5, sac: 1 },
   boss:     { h: 3.7,  shoulder: 1.2,  col: '#6a3478', step: 4.2, horns: 1 },
   crawler:  { h: 1.05, shoulder: 0.52, col: '#5c6b3a', step: 9, crawl: 1 },
@@ -178,6 +178,8 @@ function zombieMaterial(vis) {
       .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
         if (vLimb > 6.5 && vLimb < 7.5) totalEmissiveRadiance += vec3(1.0, 0.16, 0.08) * 1.6;
         if (vLimb > 5.5 && vLimb < 6.5) totalEmissiveRadiance += vec3(0.45, 0.7, 0.12) * 0.35;
+        float rim = pow(1.0 - clamp(dot(normalize(normal), normalize(-vViewPosition)), 0.0, 1.0), 2.0);
+        totalEmissiveRadiance += vec3(1.0, 0.78, 0.48) * rim * 0.22;
       `);
     mat.userData.shader = shader;
   };
@@ -192,14 +194,15 @@ function buildZombieGeo(vis) {
   parts.push(tagged(leg, 5, 0.1, 0.36, 0));
   parts.push(tagged(box(0.13, 0.1, 0.2), 4, -0.1, 0.06, 0.04));
   parts.push(tagged(box(0.13, 0.1, 0.2), 5, 0.1, 0.06, 0.04));
-  parts.push(tagged(box(0.34, 0.42, 0.2), 0, 0, 0.96, 0));
-  parts.push(tagged(box(0.5, 0.1, 0.24), 0, 0, 1.18, 0));
-  parts.push(tagged(box(0.16, 0.22, 0.02), 0, 0.18, 0.78, 0.12));
-  const head = new THREE.SphereGeometry(0.15, 8, 6);
-  parts.push(tagged(head, 1, 0, 1.42, 0.02));
-  const arm = box(0.08, 0.48, 0.08);
-  parts.push(tagged(arm, 2, -0.28, 0.9, 0.02));
-  parts.push(tagged(arm, 3, 0.28, 0.9, 0.02));
+  const hunched = !!vis.hunch;
+  parts.push(tagged(box(hunched ? 0.52 : 0.34, hunched ? 0.5 : 0.42, hunched ? 0.32 : 0.2), 0, 0, hunched ? 0.78 : 0.96, hunched ? 0.16 : 0));
+  parts.push(tagged(box(hunched ? 0.7 : 0.5, 0.12, 0.28), 0, 0, hunched ? 0.98 : 1.18, hunched ? 0.18 : 0));
+  parts.push(tagged(box(0.16, 0.22, 0.02), 0, 0.18, hunched ? 0.62 : 0.78, 0.14));
+  const head = new THREE.SphereGeometry(hunched ? 0.18 : 0.15, 8, 6);
+  parts.push(tagged(head, 1, 0, hunched ? 1.18 : 1.42, hunched ? 0.28 : 0.02));
+  const arm = box(hunched ? 0.12 : 0.08, hunched ? 0.62 : 0.48, hunched ? 0.12 : 0.08);
+  parts.push(tagged(arm, 2, hunched ? -0.38 : -0.28, hunched ? 0.7 : 0.9, hunched ? 0.2 : 0.02));
+  parts.push(tagged(arm, 3, hunched ? 0.38 : 0.28, hunched ? 0.7 : 0.9, hunched ? 0.2 : 0.02));
   parts.push(tagged(box(0.14, 0.035, 0.04), 7, 0, 1.46, 0.12));
   if (vis.shield) parts.push(tagged(box(0.06, 0.82, 0.5), 6, -0.42, 1.0, 0.18));
   if (vis.horns) {
@@ -334,9 +337,10 @@ function noise2(x, y) {
   const n = Math.sin(x * 127.1 + y * 311.7) * 43758.5453;
   return n - Math.floor(n);
 }
-function groundTexture(biome) {
-  const t = makeTex(1024, 1024, (g, w, h) => {
-    const tint = biome.id === 'snow' ? '#8e98a2' : biome.id === 'marsh' ? '#3a4038' : biome.id === 'ash' ? '#3a302c' : '#3c4046';
+function groundTexture(biome, size) {
+  const S = size || 512;
+  const t = makeTex(S, S, (g, w, h) => {
+    const tint = biome.id === 'snow' ? '#8e98a2' : biome.id === 'marsh' ? '#2e3830' : biome.id === 'ash' ? '#322824' : '#2a2e33';
     g.fillStyle = tint;
     g.fillRect(0, 0, w, h);
     for (let i = 0; i < 18000; i++) {
@@ -395,8 +399,25 @@ function groundTexture(biome) {
   });
   t.wrapS = t.wrapT = THREE.RepeatWrapping;
   t.repeat.set(3, 4);
-  t.anisotropy = 8;
-  return t;
+  t.anisotropy = 4;
+  const rough = makeTex(S, S, (g2, rw, rh) => {
+    g2.fillStyle = '#ffffff';
+    g2.fillRect(0, 0, rw, rh);
+    for (let i = 0; i < 10; i++) {
+      const x = 80 + (i * 97) % (rw - 160), y = 40 + (i * 173) % (rh - 80);
+      const rad = 30 + (i % 4) * 18;
+      const pud = g2.createRadialGradient(x, y, 2, x, y, rad);
+      pud.addColorStop(0, '#2a2a2a');
+      pud.addColorStop(0.65, '#8a8a8a');
+      pud.addColorStop(1, '#ffffff');
+      g2.fillStyle = pud;
+      g2.beginPath(); g2.ellipse(x, y, rad, rad * 0.62, i, 0, 7); g2.fill();
+    }
+  });
+  rough.wrapS = rough.wrapT = THREE.RepeatWrapping;
+  rough.repeat.set(3, 4);
+  rough.colorSpace = THREE.LinearSRGBColorSpace;
+  return { map: t, rough };
 }
 function bunkerTexture() {
   const t = makeTex(512, 512, (g, w, h) => {
@@ -487,6 +508,58 @@ function facadeTexture() {
   color.anisotropy = glow.anisotropy = 4;
   return { color, glow };
 }
+function facadeStyle(style) {
+  const paint = (glowOnly) => (g, w, h) => {
+    g.fillStyle = glowOnly ? '#000' : (style === 2 ? '#4e4a44' : '#6a645c');
+    g.fillRect(0, 0, w, h);
+    if (!glowOnly) {
+      for (let i = 0; i < 1200; i++) {
+        g.fillStyle = `rgba(0,0,0,${Math.random() * 0.18})`;
+        g.fillRect(Math.random() * w, Math.random() * h, 2, 2);
+      }
+    }
+    const cols = style === 1 ? 2 : 3;
+    const rows = style === 0 ? 6 : 5;
+    for (let r = 0; r < rows; r++) {
+      for (let c = 0; c < cols; c++) {
+        if (style !== 1 && noise2(r + style, c * 2.3) < 0.22) continue;
+        const x = 18 + c * (cols === 2 ? 110 : 78) + (r % 2) * 8;
+        const y = 24 + r * (style === 0 ? 78 : 90);
+        if (!glowOnly) {
+          g.fillStyle = '#161412';
+          g.fillRect(x, y, 44, 36);
+        }
+        const roll = noise2(r * 1.7 + style, c * 4.1);
+        if (style === 1) {
+          if (!glowOnly) {
+            g.fillStyle = '#5a4632';
+            g.fillRect(x + 2, y + 2, 40, 32);
+            g.strokeStyle = '#2a2218';
+            g.lineWidth = 2;
+            for (let p = 0; p < 4; p++) { g.beginPath(); g.moveTo(x + 4, y + 8 + p * 7); g.lineTo(x + 40, y + 8 + p * 7); g.stroke(); }
+          }
+        } else if (roll > (style === 2 ? 0.82 : 0.7)) {
+          g.fillStyle = roll > 0.9 ? '#ffb15e' : '#8aa0b8';
+          if (!glowOnly) g.globalAlpha = 0.75;
+          g.fillRect(x + 4, y + 4, 36, 28);
+          g.globalAlpha = 1;
+        } else if (!glowOnly && roll < 0.16) {
+          g.fillStyle = '#2c2824';
+          g.beginPath(); g.moveTo(x, y + 36); g.lineTo(x + 22, y + 6); g.lineTo(x + 44, y + 36); g.fill();
+        }
+        if (!glowOnly) {
+          g.strokeStyle = '#3a3632';
+          g.lineWidth = 3;
+          g.strokeRect(x - 1, y - 1, 46, 38);
+        }
+      }
+    }
+  };
+  const color = makeTex(256, 512, paint(false));
+  const glow = makeTex(256, 512, paint(true));
+  color.anisotropy = glow.anisotropy = 4;
+  return { color, glow };
+}
 
 function softTex() {
   return makeTex(128, 128, (g) => {
@@ -536,6 +609,7 @@ export function createView(canvas) {
   renderer.setClearColor(0x07080c, 1);
   renderer.shadowMap.enabled = false;
   renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+  renderer.info.autoReset = false;
 
   const scene = new THREE.Scene();
   scene.fog = new THREE.FogExp2(0x14110e, 0.02);
@@ -569,13 +643,15 @@ export function createView(canvas) {
   sun.shadow.bias = -0.0006;
   const fill = new THREE.DirectionalLight(0xc5d4ee, 0.85);
   fill.position.set(-4, 7, 12);
-  const rim = new THREE.DirectionalLight(0xff6a2a, 2.2);
+  const rim = new THREE.DirectionalLight(0xff8a4a, 0.95);
   rim.position.set(7, 4, 14);
   scene.add(hemi, amb, sun, sun.target, fill, rim);
   sun.target.position.set(0, 0, 5);
 
-  const groundMat = std(0xffffff, 0.72, 0.16);
-  groundMat.map = groundTexture(BIOMES[0]);
+  const groundMat = std(0xffffff, 1, 0.42);
+  const bootGround = groundTexture(BIOMES[0], 512);
+  groundMat.map = bootGround.map;
+  groundMat.roughnessMap = bootGround.rough;
   const ground = new THREE.Mesh(new THREE.PlaneGeometry(48, 48), groundMat);
   ground.rotation.x = -Math.PI / 2;
   ground.position.set(0, 0, 6);
@@ -612,11 +688,29 @@ export function createView(canvas) {
   rocks.receiveShadow = true;
   scene.add(rocks);
 
-  const concMat = std(0x7a756c, 0.72, 0.18);
-  const bagMat = std(0xc4a36a, 0.84, 0.02);
-  const wallBlocks = new THREE.InstancedMesh(new THREE.BoxGeometry(0.95, 0.55, 0.72), concMat, 16);
-  const bagGeo = new THREE.CylinderGeometry(0.13, 0.15, 0.52, 6);
-  bagGeo.rotateZ(Math.PI / 2);
+  const concMat = std(0x6e6a64, 0.86, 0.04);
+  const bagMat = std(0xffffff, 0.96, 0.0);
+  bagMat.map = makeTex(128, 128, (g) => {
+    g.fillStyle = '#8f8774';
+    g.fillRect(0, 0, 128, 128);
+    for (let y = 0; y < 128; y += 3) {
+      g.strokeStyle = y % 6 ? 'rgba(50,42,28,0.28)' : 'rgba(220,206,170,0.22)';
+      g.beginPath(); g.moveTo(0, y); g.lineTo(128, y); g.stroke();
+    }
+    for (let x = 0; x < 128; x += 3) {
+      g.strokeStyle = 'rgba(40,34,24,0.16)';
+      g.beginPath(); g.moveTo(x, 0); g.lineTo(x, 128); g.stroke();
+    }
+    g.strokeStyle = '#5a5142';
+    g.lineWidth = 1.4;
+    g.setLineDash([3, 3]);
+    g.strokeRect(10, 12, 108, 104);
+    g.beginPath(); g.moveTo(64, 12); g.lineTo(64, 116); g.stroke();
+    g.setLineDash([]);
+  });
+  const wallBlocks = new THREE.InstancedMesh(new THREE.BoxGeometry(0.95, 0.42, 0.7), concMat, 16);
+  const bagGeo = new THREE.SphereGeometry(0.2, 8, 6);
+  bagGeo.scale(1.35, 0.48, 0.72);
   const wallBags = new THREE.InstancedMesh(bagGeo, bagMat, 40);
   const wireMat = std(0x2a2e32, 0.35, 0.85);
   const wire = new THREE.InstancedMesh(new THREE.TorusGeometry(0.16, 0.012, 4, 8), wireMat, 24);
@@ -625,15 +719,11 @@ export function createView(canvas) {
   wallBlocks.receiveShadow = wallBags.receiveShadow = true;
   scene.add(wallBlocks, wallBags, wire);
 
-  const facades = facadeTexture();
-  const bldMat = std(0xffffff, 0.78, 0.08);
-  bldMat.map = facades.color;
-  bldMat.emissiveMap = facades.glow;
-  bldMat.emissive = new THREE.Color('#ffd0a0');
-  bldMat.emissiveIntensity = 0.85;
-  const buildings = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1), bldMat, 10);
-  buildings.frustumCulled = false;
-  scene.add(buildings);
+  const city = new THREE.Group();
+  scene.add(city);
+  const skylineMat = new THREE.MeshBasicMaterial({ color: 0x141820 });
+  const skyline = new THREE.Group();
+  scene.add(skyline);
 
   const carMat = std(0x6a5040, 0.55, 0.42);
   const wheel = new THREE.CylinderGeometry(0.22, 0.22, 0.14, 8);
@@ -675,20 +765,38 @@ export function createView(canvas) {
   backdrop.position.set(0, 7.2, 23);
   scene.add(backdrop);
 
-  const flameMat = new THREE.MeshBasicMaterial({ color: 0xff7a2a, transparent: true, opacity: 0.95, blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false });
+  const flameMat = new THREE.SpriteMaterial({
+    map: makeTex(64, 96, (g) => {
+      const r = g.createRadialGradient(32, 62, 2, 32, 58, 34);
+      r.addColorStop(0, 'rgba(255,244,200,0.95)');
+      r.addColorStop(0.28, 'rgba(255,150,40,0.75)');
+      r.addColorStop(0.62, 'rgba(160,30,8,0.28)');
+      r.addColorStop(1, 'rgba(0,0,0,0)');
+      g.fillStyle = r;
+      g.fillRect(0, 0, 64, 96);
+    }),
+    transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false,
+  });
+  const smokeMat = new THREE.SpriteMaterial({ map: softTex(), transparent: true, depthWrite: false, opacity: 0.32, color: 0x5c5854 });
   const fires = [];
   for (let i = 0; i < 3; i++) {
     const g = new THREE.Group();
-    const bowl = new THREE.Mesh(new THREE.CylinderGeometry(0.28, 0.18, 0.22, 6), std(0x1a1c20, 0.6, 0.5));
-    bowl.position.y = 0.2;
-    const flame = new THREE.Mesh(new THREE.SphereGeometry(0.34, 8, 6), flameMat);
-    flame.scale.set(1, 1.45, 1);
-    flame.position.y = 0.85;
-    const light = new THREE.PointLight(0xff6a22, 0, 9, 2);
-    light.position.y = 0.7;
-    g.add(bowl, flame, light);
+    const tongues = [];
+    for (let k = 0; k < 3; k++) {
+      const s = new THREE.Sprite(flameMat.clone());
+      s.position.set((k - 1) * 0.08, 0.42 + k * 0.28, 0);
+      s.scale.set(0.55 - k * 0.08, 0.72 - k * 0.1, 1);
+      g.add(s);
+      tongues.push(s);
+    }
+    const smoke = new THREE.Sprite(smokeMat.clone());
+    smoke.position.y = 1.35;
+    smoke.scale.set(1.5, 1.8, 1);
+    const light = new THREE.PointLight(0xff7a30, 0, 7.5, 2);
+    light.position.y = 0.55;
+    g.add(smoke, light);
     scene.add(g);
-    fires.push({ g, flame, light });
+    fires.push({ g, tongues, smoke, light });
   }
 
   const fogTex = softTex();
@@ -699,6 +807,14 @@ export function createView(canvas) {
     m.position.set((i - 1.5) * 3.2, 0.7, 4 + i * 2.5);
     scene.add(m);
     fogCards.push(m);
+  }
+  const groundFog = [];
+  for (let i = 0; i < 3; i++) {
+    const m = new THREE.Mesh(new THREE.PlaneGeometry(18, 3.2), new THREE.MeshBasicMaterial({ map: fogTex, transparent: true, depthWrite: false, opacity: 0.2, color: 0xd2c2b0 }));
+    m.rotation.x = -Math.PI / 2;
+    m.position.set(0, 0.18, 9 + i * 3.2);
+    scene.add(m);
+    groundFog.push(m);
   }
 
   const dustGeo = new THREE.BufferGeometry();
@@ -839,26 +955,24 @@ export function createView(canvas) {
 
   const pads = [];
   const padTex = makeTex(128, 128, (g) => {
-    g.fillStyle = '#4a525c';
+    g.fillStyle = '#3e4650';
     g.fillRect(0, 0, 128, 128);
-    for (let i = 0; i < 400; i++) {
-      g.fillStyle = `rgba(255,255,255,${Math.random() * 0.05})`;
+    for (let i = 0; i < 300; i++) {
+      g.fillStyle = `rgba(255,255,255,${Math.random() * 0.06})`;
       g.fillRect(Math.random() * 128, Math.random() * 128, 2, 2);
     }
-    for (let i = 0; i < 16; i++) {
-      g.fillStyle = i % 2 ? '#111' : '#f0c014';
-      const a0 = i / 16 * Math.PI * 2, a1 = (i + 1) / 16 * Math.PI * 2;
-      g.beginPath(); g.moveTo(64, 64); g.arc(64, 64, 62, a0, a1); g.closePath(); g.fill();
-    }
-    g.fillStyle = '#5c656f';
-    g.beginPath(); g.arc(64, 64, 46, 0, 7); g.fill();
-    g.strokeStyle = '#d7dee6';
+    g.strokeStyle = '#2a3036';
+    g.lineWidth = 8;
+    g.beginPath(); g.arc(64, 64, 58, 0, 7); g.stroke();
+    g.strokeStyle = '#c6a24a';
     g.lineWidth = 2;
-    g.beginPath(); g.arc(64, 64, 46, 0, 7); g.stroke();
-    g.fillStyle = '#2a3036';
-    for (const [x, y] of [[64, 28], [64, 100], [28, 64], [100, 64]]) { g.beginPath(); g.arc(x, y, 3, 0, 7); g.fill(); }
+    g.beginPath(); g.arc(64, 64, 54, 0, 7); g.stroke();
+    g.fillStyle = '#59616b';
+    g.beginPath(); g.arc(64, 64, 48, 0, 7); g.fill();
+    g.fillStyle = '#23282e';
+    for (const [x, y] of [[64, 30], [64, 98], [30, 64], [98, 64]]) { g.beginPath(); g.arc(x, y, 2.4, 0, 7); g.fill(); }
   });
-  const padGeo = new THREE.CylinderGeometry(0.92, 0.98, 0.1, 8);
+  const padGeo = new THREE.CylinderGeometry(0.64, 0.68, 0.08, 8);
   for (let i = 0; i < SLOT_N; i++) {
     const mat = std(0xffffff, 0.42, 0.62);
     mat.map = padTex;
@@ -1020,6 +1134,15 @@ export function createView(canvas) {
     trunks.count = crowns.count = api.q.trees;
     rocks.count = api.q.rocks;
     cars.count = api.q.cars;
+    if (api.biome) {
+      const b = BIOMES.find(x => x.id === api.biome) || BIOMES[0];
+      const gkey = b.id + ':' + api.q.tex;
+      if (!api.gtex) api.gtex = {};
+      if (!api.gtex[gkey]) api.gtex[gkey] = groundTexture(b, api.q.tex);
+      groundMat.map = api.gtex[gkey].map;
+      groundMat.roughnessMap = api.gtex[gkey].rough;
+      groundMat.needsUpdate = true;
+    }
     if (api.cssW) api.resize(api.cssW, api.cssH);
   }
   api.setQuality = mode => {
@@ -1119,16 +1242,58 @@ export function createView(canvas) {
       wallBlocks.setMatrixAt(i, d.matrix);
     }
     wallBlocks.instanceMatrix.needsUpdate = true;
-    const bspecs = [[-4.6, 4.2, 2.2, 3.2], [4.8, 5.5, 2.4, 4.1], [-5.2, 9, 1.8, 2.6], [5.1, 10.5, 2.2, 3.4], [-4.4, 14, 2.6, 4.6], [4.6, 15.2, 2.1, 3.2], [-5.4, 18, 2.4, 5.2], [5.3, 17.4, 1.8, 2.8], [0.2, 20, 3.4, 6.2], [3.2, 12.2, 1.5, 2.2]];
-    for (let i = 0; i < 10; i++) {
-      const [x, z, w, hgt] = bspecs[i];
-      d.position.set(x, hgt / 2, z);
-      d.rotation.set(0, 0, 0);
-      d.scale.set(w, hgt, 2.2);
-      d.updateMatrix();
-      buildings.setMatrixAt(i, d.matrix);
+    if (!city.children.length) {
+      const faces = [0, 1, 2].map(style => {
+        const pack = facadeStyle(style);
+        const mat = std(0xffffff, 0.82, 0.06);
+        mat.map = pack.color;
+        mat.emissiveMap = pack.glow;
+        mat.emissive = new THREE.Color('#ffd2a4');
+        mat.emissiveIntensity = style === 2 ? 0.25 : 0.7;
+        return mat;
+      });
+      const specs = [
+        { x: -4.7, z: 4.4, w: 2.4, d: 1.7, h: 2.2, face: 1, roof: 'break' },
+        { x: 4.9, z: 5.6, w: 1.5, d: 1.5, h: 5.4, face: 0, roof: 'ant' },
+        { x: -5.1, z: 9.2, w: 1.8, d: 1.6, h: 3.6, face: 2, roof: 'tank' },
+        { x: 5.2, z: 10.8, w: 2.2, d: 1.8, h: 2.8, face: 1, roof: 'break' },
+        { x: -4.5, z: 14.2, w: 2.6, d: 1.9, h: 4.2, face: 0, roof: 'tank' },
+        { x: 4.7, z: 15.4, w: 1.4, d: 1.4, h: 6.2, face: 2, roof: 'ant' },
+        { x: -5.3, z: 18.5, w: 2.0, d: 1.7, h: 3.1, face: 1, roof: 'break' },
+        { x: 0.4, z: 20.5, w: 3.2, d: 2.0, h: 7.1, face: 0, roof: 'ant' },
+      ];
+      for (const s of specs) {
+        const g = new THREE.Group();
+        const body = new THREE.Mesh(new THREE.BoxGeometry(s.w, s.h, s.d), faces[s.face]);
+        body.position.y = s.h / 2;
+        body.castShadow = true;
+        g.add(body);
+        if (s.roof === 'tank') {
+          const tank = new THREE.Mesh(new THREE.CylinderGeometry(0.28, 0.28, 0.36, 8), std(0x5a646e, 0.45, 0.65));
+          tank.position.set(s.w * 0.12, s.h + 0.2, 0);
+          g.add(tank);
+        } else if (s.roof === 'ant') {
+          const mast = new THREE.Mesh(new THREE.CylinderGeometry(0.02, 0.025, 1.1, 4), std(0x22262c, 0.4, 0.7));
+          mast.position.set(0, s.h + 0.55, 0);
+          const dish = new THREE.Mesh(new THREE.BoxGeometry(0.35, 0.04, 0.22), std(0x3a4048, 0.4, 0.5));
+          dish.position.set(0.1, s.h + 0.95, 0);
+          g.add(mast, dish);
+        } else {
+          const lip = new THREE.Mesh(new THREE.BoxGeometry(s.w * 0.45, 0.28, 0.14), std(0x6a6560, 0.9, 0.02));
+          lip.position.set(-s.w * 0.18, s.h + 0.08, s.d * 0.35);
+          lip.rotation.z = 0.22;
+          g.add(lip);
+        }
+        g.position.set(s.x, 0, s.z);
+        city.add(g);
+      }
+      const far = [[-12, 3.2], [-7, 5.5], [-2, 4.1], [3, 6.4], [8, 3.6], [12, 5.1], [0, 7.4]];
+      far.forEach(([x, h], i) => {
+        const m = new THREE.Mesh(new THREE.BoxGeometry(2.2 + (i % 3), h, 1.4), skylineMat);
+        m.position.set(x, h / 2, 24);
+        skyline.add(m);
+      });
     }
-    buildings.instanceMatrix.needsUpdate = true;
     const cspecs = [[-1.7, 2.6, 0.35, 1], [1.85, 5.4, -0.5, 1.05], [-1.45, 8.6, 0.15, 0.95], [1.7, 11.8, 2.5, 1.05], [-1.9, 15.2, -0.2, 0.9], [1.35, 7.2, 1.1, 0.85]];
     for (let i = 0; i < 6; i++) {
       const [x, z, rot, sc] = cspecs[i];
@@ -1161,9 +1326,12 @@ export function createView(canvas) {
     const b = BIOMES[idx];
     if (api.biome === b.id) return;
     api.biome = b.id;
+    const tex = (api.q && api.q.tex) || 512;
+    const gkey = b.id + ':' + tex;
     if (!api.gtex) api.gtex = {};
-    if (!api.gtex[b.id]) api.gtex[b.id] = groundTexture(b);
-    groundMat.map = api.gtex[b.id];
+    if (!api.gtex[gkey]) api.gtex[gkey] = groundTexture(b, tex);
+    groundMat.map = api.gtex[gkey].map;
+    groundMat.roughnessMap = api.gtex[gkey].rough;
     groundMat.needsUpdate = true;
     grassMat.color.set(b.grass);
     leafMat.color.set(b.leaf);
@@ -1195,9 +1363,9 @@ export function createView(canvas) {
       const row = (i / 20) | 0;
       const broken = pct < ((col % 5) + 1) * 0.16;
       const x = -6.2 + col * 0.65;
-      dummy.position.set(x, (broken ? 0.28 : 0.62) + row * 0.26, (row ? 0.12 : -0.1));
-      dummy.rotation.set(broken ? 0.6 : 0, (col % 2) * 0.2, 0);
-      dummy.scale.set(broken ? 0.85 : 1, 1, 1);
+      dummy.position.set(x + (row ? 0.16 : 0), (broken ? 0.32 : 0.58) + row * 0.22, row ? 0.08 : -0.06);
+      dummy.rotation.set(broken ? 0.8 : 0.08, col * 0.35, broken ? 0.4 : (col % 2 ? 0.12 : -0.08));
+      dummy.scale.set(0.95 + (col % 3) * 0.06, broken ? 0.7 : 1, 1);
       dummy.updateMatrix();
       wallBags.setMatrixAt(i, dummy.matrix);
     }
@@ -1249,7 +1417,7 @@ export function createView(canvas) {
         const air = z.air > 0 ? Math.sin(clamp(1 - z.air / 0.42, 0, 1) * Math.PI) * 1.15 : 0;
         dummy.position.set(w.x, air * (1 - k) - k * 0.25, w.z);
         dummy.rotation.set((base.crawl ? 1.05 : 0) + k * 1.25, Math.PI + Math.sin(game.t * 2 + z.wob) * 0.08, (z.wob % 1 - 0.5) * k * 0.6);
-        const sc = base.h / 1.55;
+        const sc = base.h / 1.42;
         const wide = base.shoulder / 0.42;
         const hit = z.flash > 0 ? 0.08 : 0;
         dummy.scale.set(sc * wide, sc * (1 - hit), sc * wide);
@@ -1598,10 +1766,19 @@ export function createView(canvas) {
     const night = api.nightAmt || 0;
     for (let i = 0; i < fires.length; i++) {
       const f = fires[i];
-      f.g.visible = true;
-      const flick = 0.75 + Math.sin(api.clock * 11 + i * 2.2) * 0.18 + Math.sin(api.clock * 23 + i) * 0.08;
-      f.flame.scale.set(0.7 + flick * 0.35, 0.9 + flick * 0.7, 0.7 + flick * 0.35);
-      f.light.intensity = i < q.fires ? (6 + night * 10) * flick : 0;
+      const allow = i < q.fires;
+      f.g.visible = allow || i === 0;
+      const flick = 0.72 + Math.sin(api.clock * 13 + i * 2.1) * 0.22 + Math.sin(api.clock * 27 + i) * 0.1;
+      const tongues = (api.q && api.q.tongues) || 3;
+      f.tongues.forEach((s, k) => {
+        s.visible = k < tongues && f.g.visible;
+        const wob = 0.85 + flick * 0.35 + Math.sin(api.clock * 17 + k + i) * 0.12;
+        s.scale.set((0.72 - k * 0.12) * wob, (1.05 - k * 0.12) * (0.85 + flick * 0.45), 1);
+        s.material.opacity = 0.55 + flick * 0.35;
+      });
+      f.smoke.position.y = 1.15 + Math.sin(api.clock * 0.8 + i) * 0.15 + (api.clock * 0.15 + i) % 0.4;
+      f.smoke.material.opacity = 0.18 + flick * 0.12;
+      f.light.intensity = (allow ? 1 : 0) * (2.2 + flick * 6 + night * 2);
     }
     const wp = game.info && game.info.waves > 1 ? clamp((Math.max(game.wave, 1) - 1) / (game.info.waves - 1), 0, 1) : 0;
     const wantDawn = (game.over && game.wall > 0) || (game.state === 'end' && game.wall > 0) ? 1 : 0;
@@ -1621,7 +1798,7 @@ export function createView(canvas) {
     rim.intensity = 1.5 + api.nightAmt * 1.6;
     hemi.intensity = 0.55 + (1 - api.nightAmt) * 0.35 + api.dawn * 0.3;
     renderer.toneMappingExposure = 1.28 + api.dawn * 0.22 - api.nightAmt * 0.08 + Math.min(game.bossFlash || 0, 1) * 0.35;
-    bldMat.emissiveIntensity = 0.15 + api.nightAmt * 0.55;
+    city.traverse(o => { if (o.material && o.material.emissiveMap) o.material.emissiveIntensity = 0.35 + api.nightAmt * 0.45; });
     if (grassMat.userData.shader) grassMat.userData.shader.uniforms.uTime.value = api.clock;
     if (leafMat.userData.shader) leafMat.userData.shader.uniforms.uTime.value = api.clock;
     const gain = api.biomeGain || [1, 1, 1];
@@ -1837,6 +2014,7 @@ export function createView(canvas) {
   }
 
   api.frame = game => {
+    renderer.info.reset();
     const now = performance.now();
     const dt = Math.min(0.05, (now - api.then) / 1000);
     api.then = now;
@@ -1862,7 +2040,7 @@ export function createView(canvas) {
     gradePass(game);
     drawOverlay(game);
     api.draws = renderer.info.render.calls;
-    renderer.info.reset();
+    api.tris = renderer.info.render.triangles;
   };
 
   api.setQuality(api.locked ? api._autoTier : 'auto');
