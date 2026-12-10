@@ -5,7 +5,7 @@ import { Ads } from './ads.js?v4';
 import { Payments } from './payments.js?v4';
 import { setSound, setVolume, setAdMute, unlockAudio, SFX } from './audio.js?v4';
 import { ensureMusic, syncMood } from './music.js?v1';
-import { Game, fmt, nightInfo, PERKS, TIERS } from './game.js?v13';
+import { Game, fmt, nightInfo, PERKS, TIERS } from './game.js?v14';
 import { createBoard, platformFrom, arcadeFrame, runScore, readNick, writeNick, nicknameFromLists, isListedNickname, postArcadeScore } from './leaderboard.js?v1';
 import { loadAssets } from './assets.js?v7';
 import { createMeta } from './meta.js?v12';

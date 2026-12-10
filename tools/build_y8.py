@@ -24,7 +24,7 @@ def copy_game(dest):
     if dest.exists():
         shutil.rmtree(dest)
     dest.mkdir(parents=True)
-    for name in ('index.html', 'style.css', 'privacy.html', 'credits.html', '.nojekyll'):
+    for name in ('index.html', 'style.css', 'privacy.html', 'credits.html', 'CREDITS.md', '.nojekyll'):
         shutil.copy2(ROOT / name, dest / name)
     shutil.copytree(ROOT / 'js', dest / 'js')
     (dest / 'assets').mkdir()

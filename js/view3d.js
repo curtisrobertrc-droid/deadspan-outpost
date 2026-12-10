@@ -1,5 +1,6 @@
 // Perspective battlefield. The sim stays in the old 400-wide board; this view only draws it.
 import * as THREE from './vendor/three.module.js';
+import { createCast } from './cast.js?v2';
 
 const XSCALE = 11 / 400;
 const FIELD = 18;
@@ -279,7 +280,9 @@ void main() {
   c = pow(max(c, 0.0), vec3(0.96));
   c *= uGain;
   float luma = dot(c, vec3(0.3, 0.55, 0.15));
-  c += (1.0 - smoothstep(0.0, 0.45, luma)) * vec3(0.02, 0.015, 0.0);
+  c += (1.0 - smoothstep(0.0, 0.72, luma)) * vec3(0.09, 0.07, 0.048);
+  float lower = smoothstep(0.62, 0.08, vUv.y);
+  c += lower * vec3(0.07, 0.052, 0.032);
   c = mix(c, uWash, clamp(uWashAmt, 0.0, 0.55));
   float v = smoothstep(0.32, 1.05, length(vUv - 0.5));
   c *= 1.0 - v * uVignette;
@@ -612,6 +615,7 @@ export function createView(canvas) {
   renderer.info.autoReset = false;
 
   const scene = new THREE.Scene();
+  const cast = createCast(scene);
   scene.fog = new THREE.FogExp2(0x14110e, 0.02);
   const camera = new THREE.PerspectiveCamera(38, 1, 0.12, 90);
   scene.add(camera);
@@ -881,10 +885,11 @@ export function createView(canvas) {
     const skirt = new THREE.Mesh(new THREE.TorusGeometry(0.52, 0.045, 6, 16), accent);
     skirt.rotation.x = Math.PI / 2;
     skirt.position.y = 0.3;
-    const cheekL = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.22, 0.34), dark);
-    cheekL.position.set(-0.22, 0.42, 0.05);
+    const cheekL = new THREE.Mesh(new THREE.CylinderGeometry(0.07, 0.07, 0.32, 7), dark);
+    cheekL.rotation.x = Math.PI / 2;
+    cheekL.position.set(-0.2, 0.44, 0.04);
     const cheekR = cheekL.clone();
-    cheekR.position.x = 0.22;
+    cheekR.position.x = 0.2;
     const collar = new THREE.Mesh(new THREE.CylinderGeometry(0.28, 0.32, 0.12, 8), accent);
     collar.position.y = 0.28;
     collar.castShadow = true;
@@ -918,7 +923,7 @@ export function createView(canvas) {
       const tube = new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.14, 0.7, 8), dark);
       tube.rotation.x = Math.PI / 2 - 0.9;
       tube.position.set(0, 0.18, 0.12);
-      const plate = new THREE.Mesh(new THREE.BoxGeometry(0.4, 0.06, 0.4), metal);
+      const plate = new THREE.Mesh(new THREE.CylinderGeometry(0.2, 0.22, 0.06, 8), metal);
       recoil.add(tube, plate);
       muzzle.position.set(0, 0.45, 0.28);
     } else {
@@ -926,12 +931,14 @@ export function createView(canvas) {
       const wide = kind === 'shot' ? 0.16 : 0.07;
       for (let b = 0; b < barrels; b++) {
         const off = (b - (barrels - 1) / 2) * 0.16;
-        const barrel = new THREE.Mesh(new THREE.BoxGeometry(wide, wide, len), lv >= 8 ? accent : dark);
+        const barrel = new THREE.Mesh(new THREE.CylinderGeometry(wide * 0.42, wide * 0.62, len, 10), lv >= 8 ? accent : dark);
+        barrel.rotation.x = Math.PI / 2;
         barrel.position.set(off, 0.02, len * 0.35);
         recoil.add(barrel);
       }
       if (lv >= 5 && kind !== 'laser') {
-        const box = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.16, 0.28), dark);
+        const box = new THREE.Mesh(new THREE.CylinderGeometry(0.09, 0.1, 0.26, 7), dark);
+        box.rotation.z = Math.PI / 2;
         box.position.set(0.2, -0.02, -0.05);
         recoil.add(box);
       }
@@ -1404,7 +1411,21 @@ export function createView(canvas) {
       (by[t] || (by[t] = [])).push(z);
     }
     let blobI = 0;
-    for (const type in rigs) {
+    if (cast.ready) {
+      for (const type in rigs) rigs[type].mesh.count = 0;
+      cast.sync(list, game, api, worldOf);
+      for (const z of list) {
+        const w = worldOf(z.x, z.y, game.wallY);
+        const ghost = game.ghosts.find(g => g.z === z);
+        const k = ghost ? Math.min(1, ghost.t / 0.32) : 0;
+        dummy.position.set(w.x, 0.03, w.z);
+        dummy.rotation.set(0, 0, 0);
+        const bs = (0.42 + (z.r || 14) * 0.012) * (1 - k);
+        dummy.scale.set(bs, 1, bs * 0.72);
+        dummy.updateMatrix();
+        blob.setMatrixAt(blobI++, dummy.matrix);
+      }
+    } else for (const type in rigs) {
       const rig = rigs[type];
       const arr = by[type] || [];
       rig.mesh.count = arr.length;
@@ -1796,8 +1817,8 @@ export function createView(canvas) {
     sun.position.set(4, 11 + sunLift * 6, -12);
     sun.color.set('#ffd7a8');
     rim.intensity = 1.5 + api.nightAmt * 1.6;
-    hemi.intensity = 0.55 + (1 - api.nightAmt) * 0.35 + api.dawn * 0.3;
-    renderer.toneMappingExposure = 1.28 + api.dawn * 0.22 - api.nightAmt * 0.08 + Math.min(game.bossFlash || 0, 1) * 0.35;
+    hemi.intensity = 0.72 + (1 - api.nightAmt) * 0.38 + api.dawn * 0.3;
+    renderer.toneMappingExposure = 1.66 + api.dawn * 0.16 - api.nightAmt * 0.04 + Math.min(game.bossFlash || 0, 1) * 0.28;
     city.traverse(o => { if (o.material && o.material.emissiveMap) o.material.emissiveIntensity = 0.35 + api.nightAmt * 0.45; });
     if (grassMat.userData.shader) grassMat.userData.shader.uniforms.uTime.value = api.clock;
     if (leafMat.userData.shader) leafMat.userData.shader.uniforms.uTime.value = api.clock;
@@ -1960,7 +1981,7 @@ export function createView(canvas) {
     } else {
       gradeMat.uniforms.uWash.value.setRGB(0.55, 0.08, 0.05);
     }
-    gradeMat.uniforms.uVignette.value = 0.28 + (game.bossFlash || 0) * 0.12;
+    gradeMat.uniforms.uVignette.value = 0.16 + (game.bossFlash || 0) * 0.1;
     quad.material = gradeMat;
     renderer.setRenderTarget(null);
     renderer.render(quadScene, quadCam);
@@ -2018,6 +2039,8 @@ export function createView(canvas) {
     const now = performance.now();
     const dt = Math.min(0.05, (now - api.then) / 1000);
     api.then = now;
+    api.dt = dt;
+    api.rigged = cast.ready;
     if (game.state !== 'paused') api.clock += dt;
     if (!api.q) applyTier(api.tier);
     showBiome(game);
