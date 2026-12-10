@@ -1,9 +1,9 @@
 // Deadspan: Outpost: runtime config. Monetisation is OFF until filled in.
 export const CFG = {
   GAME_NAME: 'Deadspan: Outpost',
-  VERSION: '0.1.2',
+  VERSION: '0.1.3',
   BOT_USERNAME: 'DeadspanGameBot',     // same bot as Deadspan
-  MINI_APP_SHORT_NAME: '',     // e.g. 'outpost' (via /newapp on the same bot)
+  MINI_APP_SHORT_NAME: 'outpost',     // t.me/DeadspanGameBot/outpost  (/newapp on the same bot)
   ADSGRAM_BLOCK_ID: '',        // separate AdsGram Rewarded block for this game
   ADSGRAM_DEBUG: false,
   BACKEND_URL: 'https://deadspan-bot.curtis-robert-rc.workers.dev',  // shared Deadspan Cloudflare Worker
