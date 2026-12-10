@@ -3,12 +3,13 @@ import { initPortal, IS_PORTAL, TARGET, gameplay, loadingDone, PortalAds, onAdMu
 import { tg, initPlatform, inTelegram, loadLocal, loadCloud, save, haptic, startParam, shareInvite, copyInvite, inviteLink, userId } from './platform.js?v4';
 import { Ads } from './ads.js?v4';
 import { Payments } from './payments.js?v4';
-import { setSound, setVolume, setAdMute, unlockAudio, SFX } from './audio.js?v3';
-import { Game, fmt, nightInfo, PERKS, TIERS } from './game.js?v12';
+import { setSound, setVolume, setAdMute, unlockAudio, SFX } from './audio.js?v4';
+import { ensureMusic, syncMood } from './music.js?v1';
+import { Game, fmt, nightInfo, PERKS, TIERS } from './game.js?v13';
 import { createBoard, platformFrom, arcadeFrame, runScore, readNick, writeNick, nicknameFromLists, isListedNickname, postArcadeScore } from './leaderboard.js?v1';
 import { loadAssets } from './assets.js?v7';
 import { createMeta } from './meta.js?v12';
-import { CATALOG, CATS, applyTo } from './catalog.js?v7';
+import { CATALOG, CATS, applyTo } from './catalog.js?v8';
 onAdMute(setAdMute);
 await initPortal();
 
@@ -148,6 +149,7 @@ game = new Game($('#cv'), {
     const meter = $('#wallMeter');
     if (meter) { meter.classList.toggle('low', wp <= 0.3); meter.classList.toggle('mid', wp > 0.3 && wp <= 0.55); }
     $('#hudBar').style.width = (Math.max(0, g.wave) / g.info.waves * 100).toFixed(1) + '%';
+    syncMood(g);
     const c = g.deployCost(), full = !g.empty().length; const b = $('#btnDeploy');
     b.classList.toggle('no', g.scrap < c || full);
     $('#deployCost').textContent = full ? 'GRID FULL: DRAG TO MERGE' : `🔩 ${c} scrap`;
@@ -161,6 +163,7 @@ game = new Game($('#cv'), {
   onEnd: r => showResult(r),
 });
 if (DEVOK) window.__game = game;
+if (game.view) game.view.onQuality = tier => { S.gfx = tier; persist(); applyGfx(); toast('Graphics eased to ' + tier + ' to stay smooth'); };
 // An ad pauses only from its own before-ad callback, and only unpauses if this break was the one that paused.
 onAdPause(on => {
   if (on) { if (game.state === 'play') { game.pause(true); heldByAd = true; } }
@@ -199,6 +202,19 @@ function applyFx() {
   }
   document.documentElement.dataset.fx = String(v);
 }
+function applyGfx() {
+  const qs = new URLSearchParams(location.search).get('q');
+  const g = (qs === 'low' || qs === 'medium' || qs === 'high') ? qs : (S.gfx || 'auto');
+  const b = $('#setQual'); if (b) b.textContent = 'Graphics: ' + (S.gfx || 'auto');
+  if (game && game.view) game.view.setQuality(g);
+}
+function cycleGfx() {
+  const order = ['auto', 'high', 'medium', 'low'];
+  const cur = S.gfx || 'auto';
+  S.gfx = order[(order.indexOf(cur) + 1) % order.length];
+  persist(); applyGfx();
+  toast('Graphics: ' + S.gfx);
+}
 function cycleFx() {
   S.fx = ((S.fx == null ? 2 : S.fx | 0) + 2) % 3;
   persist(); applyFx();
@@ -207,7 +223,7 @@ function cycleFx() {
 let revived = false;
 let lastWin = false, lastReviveOffer = -1e9;
 async function play() {
-  unlockAudio(); haptic('medium'); revived = false;
+  unlockAudio(); ensureMusic(); haptic('medium'); revived = false;
   if (IS_PORTAL && !ARCADE) await PortalAds.beforePlay({ afterWin: lastWin });
   show('hud'); game.start(S.night, S.up); game.runT0 = game.t; gameplay(true);
   $('#pauseOv').classList.remove('on');
@@ -215,6 +231,7 @@ async function play() {
 function show(id) {
   for (const el of document.querySelectorAll('.screen')) el.classList.toggle('on', el.id === id);
   if (id !== 'hud') { $('#pauseOv').classList.remove('on'); const c = $('#coach'); if (c) c.hidden = true; }
+  if (id === 'menu') syncMood(null);
   fitOverlay(document.getElementById(id));
 }
 function toast(msg) { const t = $('#toast'); t.textContent = msg; t.classList.add('on'); clearTimeout(toast.t); toast.t = setTimeout(() => t.classList.remove('on'), 2600); }
@@ -246,6 +263,7 @@ function refresh() {
   if (typeof meta !== 'undefined') $('#passDot').style.display = meta.claimable() ? 'block' : 'none';
   paintVol();
   applyFx();
+  applyGfx();
   $('#shopCoins').textContent = fmt(S.coins);
   const list = $('#upList'); list.innerHTML = '';
   for (const u of UPS) {
@@ -534,6 +552,7 @@ $('#btnSettings').onclick = () => { unlockAudio(); paintVol(); $('#settings').cl
 $('#volRange').oninput = () => applyVol($('#volRange').value);
 $('#setMute').onclick = toggleMute;
 $('#setFx').onclick = cycleFx;
+const setQual = $('#setQual'); if (setQual) setQual.onclick = cycleGfx;
 $('#btnBoard').onclick = openBoard;
 $('#btnReroll').onclick = rerollNick;
 $('#tabWeek').onclick = () => { boardPeriod = 'week'; loadBoard(); };

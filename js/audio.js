@@ -51,4 +51,8 @@ export const SFX = {
   coin: () => tone('coin', 1200, 1800, 0.08, 'square', 0.12, 50),
   win: () => [0, 120, 240, 400].forEach((d, i) => setTimeout(() => tone('w' + i, [523, 659, 784, 1046][i], [523, 659, 784, 1046][i] * 1.01, 0.22, 'triangle', 0.3, 0), d)),
   lose: () => [0, 180, 360].forEach((d, i) => setTimeout(() => tone('l' + i, [330, 262, 196][i], [320, 250, 150][i], 0.3, 'sawtooth', 0.2, 0), d)),
+  flame: () => noise('flame', 0.09, 0.1, 80),
+  frost: () => tone('frost', 1480, 520, 0.07, 'sine', 0.06, 45),
+  whistle: () => tone('wh', 420, 980, 0.18, 'sine', 0.05, 90),
 };
+export function masterBus() { return ac() ? master : null; }

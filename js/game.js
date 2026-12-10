@@ -2,15 +2,16 @@
 import { AUTOPLAY } from './config.js';
 import { IMG, BG, pick } from './assets.js?v7';
 import { haptic as _haptic } from './platform.js?v4';
-import { SFX as _SFX } from './audio.js?v2';
+import { SFX as _SFX } from './audio.js?v4';
+import { createView } from './view3d.js?v1';
 /* fairness check: the night is fast-forwarded silently once before play (SIM), see fairScale() */
 let SIM = false;
 const SFX = new Proxy(_SFX, { get: (t, k) => SIM ? () => {} : t[k] });
 const haptic = (...a) => SIM ? 0 : _haptic(...a);
 
-const W = 400, COLS = 5, ROWS = 3, MAXLV = 8;
+const W = 400, COLS = 5, ROWS = 3, MAXLV = 12;
 const BGW = 540, BGH = 960, BG_EDGE = 0.652;
-const ZIMG = { walker: ['zombie1', 'zombie2'], runner: ['runner'], brute: ['brute'], spitter: ['spitter'], boss: ['boss'] };
+const ZIMG = { walker: ['zombie1', 'zombie2'], runner: ['runner'], brute: ['brute'], spitter: ['spitter'], boss: ['boss'], crawler: ['zombie1'], bloater: ['brute'], leaper: ['runner'], shield: ['brute'], screamer: ['spitter'] };
 const TIMG = [null, 't_gun', 'turret', 't_mg', 't_mg', 't_rocket', 't_tesla', 't_tesla', 't_rocket'];
 function rr(c, x, y, w, h, r) { c.beginPath(); if (c.roundRect) c.roundRect(x, y, w, h, r); else c.rect(x, y, w, h); }
 function shade(hex) { const n = parseInt(hex.slice(1).padEnd(6, hex.slice(1)), 16); const f = v => Math.round(v * 0.45); return `rgb(${f(n >> 16 & 255)},${f(n >> 8 & 255)},${f(n & 255)})`; }
@@ -31,6 +32,10 @@ export const TIERS = [
   { name: 'Tesla',    col: '#a78bfa', rate: 1.6, dmg: 18,   kind: 'tesla', chain: 5 },
   { name: 'Laser',    col: '#f472b6', rate: 2.2, dmg: 30,   kind: 'laser' },
   { name: 'Railstorm', col: '#fff',   rate: 2.0, dmg: 80,   kind: 'rocket', splash: 85 },
+  { name: 'Flamer',   col: '#ff6a1a', rate: 5.0, dmg: 36,   kind: 'flame' },
+  { name: 'Frost',    col: '#7ee0ff', rate: 2.2, dmg: 48,   kind: 'frost' },
+  { name: 'Mortar',   col: '#facc15', rate: 0.85, dmg: 120, kind: 'mortar', splash: 92 },
+  { name: 'Apex',     col: '#ffe38a', rate: 1.35, dmg: 150, kind: 'laser' },
 ];
 const ZT = {
   walker:  { hp: 1,   sp: 30, dmg: 1,  r: 14, scrap: 2, skin: '#7fb069', shirt: '#6b4f3a' },
@@ -38,6 +43,11 @@ const ZT = {
   brute:   { hp: 7,   sp: 17, dmg: 4,  r: 24, scrap: 8, skin: '#5d8a4a', shirt: '#3b3b55' },
   spitter: { hp: 1.5, sp: 26, dmg: 1,  r: 15, scrap: 4, skin: '#b8d35a', shirt: '#2f6d5b' },
   boss:    { hp: 1,   sp: 10, dmg: 6,  r: 50, scrap: 60, skin: '#6e9b4f', shirt: '#4a2f5e' },
+  crawler: { hp: 0.55, sp: 36, dmg: 1, r: 11, scrap: 2, skin: '#6a8f44', shirt: '#3e4632' },
+  bloater: { hp: 3.4, sp: 20, dmg: 2, r: 20, scrap: 6, skin: '#9aaa44', shirt: '#5a6228' },
+  leaper:  { hp: 0.95, sp: 34, dmg: 1, r: 14, scrap: 3, skin: '#a8c45a', shirt: '#6a3030' },
+  shield:  { hp: 4.8, sp: 18, dmg: 2, r: 18, scrap: 6, skin: '#7f9a58', shirt: '#4a4038' },
+  screamer:{ hp: 1.35, sp: 24, dmg: 1, r: 15, scrap: 5, skin: '#d2e07a', shirt: '#6b2a4a' },
 };
 export const PERKS = {
   dmg:    { t: 'Hollow points', d: 'All turrets +25% damage', i: '💥' },
@@ -71,7 +81,9 @@ function zsprite(t) {
 
 export class Game {
   constructor(canvas, hooks) {
-    this.cv = canvas; this.ctx = canvas.getContext('2d', { alpha: false }); this.hooks = hooks;
+    this.cv = canvas; this.hooks = hooks; this.tiers = TIERS;
+    try { this.view = createView(canvas); } catch (e) { console.warn('3d init failed', e); this.view = null; }
+    this.ctx = this.view ? null : canvas.getContext('2d', { alpha: false });
     for (const t in ZT) SPR[t] = zsprite(t);
     SPR.shadow = mk(64, 24, x => { const g = x.createRadialGradient(32, 32, 2, 32, 32, 32); g.addColorStop(0, 'rgba(0,0,0,.55)'); g.addColorStop(1, 'rgba(0,0,0,0)'); x.fillStyle = g; x.scale(1, 24 / 64); x.beginPath(); x.arc(32, 32, 32, 0, 7); x.fill(); }, 1);
     this.ghosts = []; this.shx = this.shy = 0; this.fps = 60; this.frames = 0; this.fpsT0 = performance.now();
@@ -79,6 +91,7 @@ export class Game {
     this.state = 'idle'; this.t = 0; this.shake = 0; this.kickX = 0; this.hitStop = 0; this.drag = null;
     // 2 full, 1 reduced (no shake), 0 minimal. Visual only — never touches damage, spawns or costs.
     this.fxLevel = 2; this.vseed = 0x9e3779b9; this.veil = 0; this.veilCol = '120,16,16'; this.wasClear = true; this.fog = null;
+    this.intro = 0; this.bossFlash = 0; this.bossHold = 0; this.finale = 0; this._sc = [];
     this.motes = Array.from({ length: 16 }, (_, i) => ({ x: (i * 47 + 13) % W, y: (i * 83 + 20) % 520, s: 0.8 + (i % 5) * 0.35, p: i * 0.7, v: 8 + (i % 4) * 3 }));
     this.embers = [{ x: 62, yf: 0.55, r: 26 }, { x: 338, yf: 0.62, r: 20 }, { x: 108, yf: 0.78, r: 14 }, { x: 300, yf: 0.84, r: 16 }];
     this.resize();
@@ -98,22 +111,29 @@ export class Game {
     const scale = Math.min(vw / W, vh / this.H);
     const cssW = Math.max(1, Math.floor(W * scale));
     const cssH = Math.max(1, Math.floor(this.H * scale));
+    this.wallY = this.H - 330; this.gridY = this.wallY + 50; this.bg = null;
+    if (this.view) { this.view.resize(cssW, cssH); return; }
     this.cv.style.width = cssW + 'px'; this.cv.style.height = cssH + 'px';
     this.cv.width = Math.max(1, Math.round(cssW * this.dpr)); this.cv.height = Math.max(1, Math.round(cssH * this.dpr));
-    this.wallY = this.H - 330; this.gridY = this.wallY + 50; this.bg = null; this.bs = this.cv.width / W;
+    this.bs = this.cv.width / W;
   }
   slotPos(i) { const c = i % COLS, r = Math.floor(i / COLS); return { x: 52 + c * 74, y: this.gridY + r * 66 }; }
   slotAt(x, y) { for (let i = 0; i < COLS * ROWS; i++) { const p = this.slotPos(i); if (Math.abs(x - p.x) < 34 && Math.abs(y - p.y) < 32) return i; } return -1; }
   bindInput() {
-    const pt = e => { const r = this.cv.getBoundingClientRect(); return { x: (e.clientX - r.left) / r.width * W, y: (e.clientY - r.top) / r.height * this.H }; };
+    const pt = e => {
+      if (this.view) return this.view.pick(e, this);
+      const r = this.cv.getBoundingClientRect();
+      return { x: (e.clientX - r.left) / r.width * W, y: (e.clientY - r.top) / r.height * this.H, slot: -1, dropIndex: -1 };
+    };
     this.cv.addEventListener('pointerdown', e => {
       if (this.state !== 'play') return; const p = pt(e);
-      for (const d of this.drops) if (!d.dead && Math.hypot(d.x - p.x, d.y - p.y) < 34) { this.collectDrop(d); return; }
-      const i = this.slotAt(p.x, p.y);
+      if (p.dropIndex >= 0 && this.drops[p.dropIndex] && !this.drops[p.dropIndex].dead) { this.collectDrop(this.drops[p.dropIndex]); return; }
+      if (!this.view) for (const d of this.drops) if (!d.dead && Math.hypot(d.x - p.x, d.y - p.y) < 34) { this.collectDrop(d); return; }
+      const i = p.slot >= 0 ? p.slot : this.slotAt(p.x, p.y);
       if (i >= 0 && this.slots[i]) { this.drag = { from: i, x: p.x, y: p.y }; haptic('light'); this.cv.setPointerCapture && this.cv.setPointerCapture(e.pointerId); }
     });
     this.cv.addEventListener('pointermove', e => { if (!this.drag) return; const p = pt(e); this.drag.x = p.x; this.drag.y = p.y; });
-    const up = e => { if (!this.drag) return; const p = pt(e); const to = this.slotAt(p.x, p.y); this.dropTurret(this.drag.from, to); this.drag = null; };
+    const up = e => { if (!this.drag) return; const p = pt(e); const to = p.slot >= 0 ? p.slot : this.slotAt(p.x, p.y); this.dropTurret(this.drag.from, to); this.drag = null; };
     this.cv.addEventListener('pointerup', up); this.cv.addEventListener('pointercancel', () => this.drag = null);
   }
 
@@ -131,7 +151,10 @@ export class Game {
     const starter = Math.min(5, 1 + Math.floor((N - 1) / 4));
     this.place(starter, 2); this.place(1, starter === 1 ? 1 : 3);
   }
-  start(N, up) { const sc = this.fairScale(N, up); this.setupNight(N, up, {}, sc); this.state = 'play'; this.last = performance.now(); }
+  start(N, up) {
+    const sc = this.fairScale(N, up); this.setupNight(N, up, {}, sc); this.state = 'play'; this.last = performance.now();
+    if (!SIM) { this.intro = 1.5; this.bossFlash = 0; this.bossHold = 0; this.finale = 0; }
+  }
   /* Never-impossible check: a handicapped bot (slow, misses drops, -30% damage) plays the night silently.
      Each loss eases the wave it died on (and a little after) until it survives twice in a row. Cached per night + upgrades. */
   fairScale(N, up) {
@@ -209,7 +232,14 @@ export class Game {
     const n = Math.max(4, Math.round((7 + N * 0.9 + w * 2.2) * Math.sqrt(sw) * ease));
     for (let i = 0; i < n; i++) {
       let t = 'walker'; const r = R();
-      if (N >= 2 && r < 0.22) t = 'runner'; else if (N >= 3 && w >= 2 && r < 0.3 + Math.min(N, 20) * 0.004) t = 'brute'; else if (N >= 3 && r < 0.4) t = 'spitter';
+      if (N >= 2 && r < 0.22) t = 'runner';
+      else if (N >= 3 && w >= 2 && r < 0.3 + Math.min(N, 20) * 0.004) t = 'brute';
+      else if (N >= 3 && r < 0.4) t = 'spitter';
+      else if (r >= 0.97 && N >= 8) t = 'screamer';
+      else if (r >= 0.93 && r < 0.97 && N >= 7 && w >= 3) t = 'shield';
+      else if (r >= 0.88 && r < 0.93 && N >= 6) t = 'leaper';
+      else if (r >= 0.82 && r < 0.88 && N >= 5) t = 'bloater';
+      else if (r >= 0.74 && r < 0.82 && N >= 4) t = 'crawler';
       q.push({ t, hp, delay: (i === 0 ? 0 : rnd(0.25, 0.75) * (t === 'brute' ? 1.6 : 1) * gap) * Math.max(0.5, 1 - N * 0.02) });
     }
     if (w === this.info.waves && this.info.boss) q.push({ t: 'boss', hp: hp * (40 + N * 4) * ((this.scale && this.scale.boss) || 1), delay: 1.5 });
@@ -218,7 +248,11 @@ export class Game {
   }
   spawn(s) {
     const z = ZT[s.t]; const sp = z.sp * (1 - 0.15 * (this.perks.slow || 0)) * (1 + Math.min(this.N, 25) * 0.012);
-    this.zs.push({ t: s.t, x: rnd(40 + z.r, 360 - z.r), y: -30, hp: s.hp * z.hp, max: s.hp * z.hp, sp, r: z.r, dmg: Math.round(z.dmg * (1 + this.N * 0.06)), atk: 0, flash: 0, wob: Math.random() * 6, slowT: 0 });
+    const body = { t: s.t, x: rnd(40 + z.r, 360 - z.r), y: -30, hp: s.hp * z.hp, max: s.hp * z.hp, sp, r: z.r, dmg: Math.round(z.dmg * (1 + this.N * 0.06)), atk: 0, flash: 0, wob: Math.random() * 6, slowT: 0, air: 0, guard: 0 };
+    body.leapT = s.t === 'leaper' ? 0.45 + (body.wob % 1) * 0.8 : 0;
+    if (s.t === 'boss' && this.N >= 9) body.variant = 'titan';
+    if (s.t === 'boss' && !SIM) { this.bossHold = 0.55; this.bossFlash = 1.2; }
+    this.zs.push(body);
   }
 
   // ---------- fx ----------
@@ -268,8 +302,14 @@ export class Game {
   }
   hitFx(x, y, col) { if (SIM || (this.fxLevel ?? 2) <= 0 || this.fx.length > 48) return; this.fx.push({ k: 'hit', x, y, t: 0, life: 0.08, col: col || '#fff' }); }
 
-  hurt(z, d, crit) {
-    if (z.dead) return; z.hp -= d;
+  hurt(z, d, crit, slow) {
+    if (z.dead) return;
+    if (z.t === 'shield' && (z.guard || 0) <= 0 && d > 0) {
+      d *= 0.4; z.guard = 1.35;
+      if (!SIM && (this.fxLevel ?? 2) > 0) this.spark(z.x, z.y, '#d7e0ea', 5, 80, 180);
+    }
+    if (slow) z.slowT = Math.max(z.slowT || 0, 1.3);
+    z.hp -= d;
     const fx = this.fxLevel ?? 2;
     if (fx > 0) z.flash = crit ? 0.12 : 0.09;
     if (!SIM && fx >= 1 && (crit || ((z.numT || 0) <= 0 && this.pops.length < 16))) {
@@ -286,7 +326,22 @@ export class Game {
     this.scrap += s; this.coins += z.t === 'boss' ? 60 + this.N * 10 : z.t === 'brute' ? 3 : 1;
     this.burst(z.x, z.y, this.killCol(0), z.t === 'boss' ? 60 : z.t === 'brute' ? 20 : 8, z.t === 'boss' ? 380 : 180); this.burst(z.x, z.y, this.killCol(1), 5, 120);
     this.spark(z.x, z.y, z.t === 'boss' ? '#ffd27a' : '#e7f0c4', z.t === 'boss' ? 16 : z.t === 'brute' ? 8 : 5, z.t === 'boss' ? 260 : 150, 520);
-    if (z.t === 'boss' || z.t === 'brute') { this.addShake(z.t === 'boss' ? 14 : 6, z.x); this.punch(z.t === 'boss' ? 0.11 : 0.07); SFX.boom(); haptic('heavy'); this.pop(z.x, z.y - 20, '+' + s, '#facc15', 22); }
+    if (z.t === 'bloater') {
+      const R2 = 52 * 52;
+      for (const o of this.zs) {
+        if (o === z || o.dead) continue;
+        const dx = o.x - z.x, dy = o.y - z.y;
+        if (dx * dx + dy * dy < R2) this.hurt(o, Math.max(1, z.max * 0.22), false);
+      }
+      if (z.y > this.wallY - 70) this.hitWall(Math.max(1, Math.round(z.dmg * 0.5)), z.x);
+      if (!SIM) this.fx.push({ k: 'ring', x: z.x, y: z.y, r: 52, t: 0, life: 0.35, col: '#d6f07a' });
+    }
+    if (!SIM && this.wave >= this.info.waves && !this.spawnQ.length) {
+      let left = 0;
+      for (const o of this.zs) if (o !== z && !o.dead) left++;
+      if (!left) { this.finale = 0.8; this.finaleX = z.x; this.finaleY = z.y; }
+    }
+    if (z.t === 'boss' || z.t === 'brute' || z.t === 'bloater') { this.addShake(z.t === 'boss' ? 14 : 6, z.x); this.punch(z.t === 'boss' ? 0.11 : 0.07); SFX.boom(); haptic('heavy'); this.pop(z.x, z.y - 20, '+' + s, '#facc15', 22); }
     else { this.addShake(1.6, z.x); this.punch(0.04); SFX.kill(); }
     if (this.combo % 10 === 0) { this.pop(200, this.wallY - 40, `COMBO ×${this.comboMult().toFixed(1)}`, '#facc15', 24); haptic('light'); }
   }
@@ -315,6 +370,15 @@ export class Game {
     this.kickX *= Math.pow(0.04, dt);
   }
   update(dt) {
+    const real = dt;
+    if (!SIM) {
+      if (this.intro > 0) this.intro = Math.max(0, this.intro - real);
+      if (this.bossFlash > 0) this.bossFlash = Math.max(0, this.bossFlash - real * 0.65);
+      let slow = 1;
+      if (this.bossHold > 0) { this.bossHold = Math.max(0, this.bossHold - real); slow = 0.46; }
+      if (this.finale > 0) { this.finale = Math.max(0, this.finale - real); slow = 0.3; }
+      dt = real * slow;
+    }
     if (!SIM && this.hitStop > 0 && this.state === 'play') {
       this.hitStop = Math.max(0, this.hitStop - dt);
       this.tickJuice(dt * 0.22, true);
@@ -363,16 +427,31 @@ export class Game {
 
     // zombies
     const wy = this.wallY;
+    this._sc.length = 0;
+    for (const z of this.zs) if (z.t === 'screamer' && !z.dead) this._sc.push(z);
     for (const z of this.zs) {
       if (z.flash > 0) z.flash -= dt;
       if (z.numT > 0) z.numT -= dt;
+      if (z.slowT > 0) z.slowT -= dt;
+      if (z.guard > 0) z.guard -= dt;
+      if (z.air > 0) z.air -= dt;
+      z.aura = 0;
+      if (z.t !== 'screamer') for (let i = 0; i < this._sc.length; i++) {
+        const s = this._sc[i]; const dx = z.x - s.x, dy = z.y - s.y;
+        if (dx * dx + dy * dy < 100 * 100) { z.aura = 1; break; }
+      }
       const stopY = z.t === 'spitter' ? wy - 150 : wy - z.r * 0.6;
-      if (z.y < stopY) { z.y += z.sp * dt; z.x += Math.sin(this.t * 2 + z.wob) * 8 * dt; }
+      if (z.t === 'leaper' && z.y < stopY - 40) {
+        z.leapT -= dt;
+        if (z.leapT <= 0) { z.leapT = 1.9; z.y = Math.min(stopY, z.y + 56); z.air = 0.42; if (!SIM && (this.fxLevel ?? 2) > 0) this.burst(z.x, z.y, '#c8d0a8', 4, 70); }
+      }
+      const pace = (z.slowT > 0 ? 0.58 : 1) * (z.aura ? 1.22 : 1);
+      if (z.y < stopY) { z.y += z.sp * pace * dt; z.x += Math.sin(this.t * 2 + z.wob) * 8 * dt; }
       else {
         z.atk -= dt;
         if (z.atk <= 0) {
           z.atk = z.t === 'spitter' ? 2.2 : 1;
-          if (z.t === 'spitter') this.blobs.push({ x: z.x, y: z.y, tx: z.x, ty: wy, t: 0, dmg: z.dmg });
+          if (z.t === 'spitter') this.blobs.push({ x: z.x, y: z.y, sy: z.y, tx: z.x, ty: wy, t: 0, dmg: z.dmg });
           else this.hitWall(z.dmg, z.x);
           if (this.over) return;
         }
@@ -392,25 +471,41 @@ export class Game {
       s.cd -= dt; if (!live.length) continue;
       const p = this.slotPos(i);
       // target: closest to wall
-      const range = 290 + s.lv * 22; let tg = null; for (const z of live) if (!z.dead && z.y > -10 && (!tg || z.y > tg.y) && Math.hypot(z.x - p.x, z.y - p.y) < range) tg = z; if (!tg) continue;
+      const T = TIERS[s.lv];
+      const range = T.kind === 'flame' ? 170 : T.kind === 'mortar' ? 360 : 290 + s.lv * 22;
+      let tg = null; for (const z of live) if (!z.dead && z.y > -10 && (!tg || z.y > tg.y) && Math.hypot(z.x - p.x, z.y - p.y) < range) tg = z; if (!tg) continue;
       const want = Math.atan2(tg.y - p.y, tg.x - p.x); s.ang += (want - s.ang) * Math.min(1, dt * 18);
       if (s.cd > 0) continue;
-      const T = TIERS[s.lv]; s.cd = 1 / (T.rate * rateMult); s.kick = 1;
+      s.cd = 1 / (T.rate * rateMult); s.kick = 1;
       const base = 6 * T.dmg * dmgMult; const isCrit = Math.random() < crit; const d = base * (isCrit ? 3 : 1);
       const mx = p.x + Math.cos(s.ang) * 20, my = p.y + Math.sin(s.ang) * 20;
-      if (T.kind === 'bullet') this.shots.push({ k: 'b', x: mx, y: my, tx: tg, vx: Math.cos(s.ang) * 900, vy: Math.sin(s.ang) * 900, d, crit: isCrit, col: T.col });
+      if (T.kind === 'bullet' || T.kind === 'frost') this.shots.push({ k: 'b', x: mx, y: my, tx: tg, vx: Math.cos(s.ang) * 900, vy: Math.sin(s.ang) * 900, d, crit: isCrit, col: T.col, slow: T.kind === 'frost' });
       else if (T.kind === 'shot') for (let k = 0; k < T.pellets; k++) { const a = s.ang + (k - (T.pellets - 1) / 2) * 0.09; this.shots.push({ k: 'b', x: mx, y: my, vx: Math.cos(a) * 850, vy: Math.sin(a) * 850, d, crit: isCrit, col: T.col }); }
       else if (T.kind === 'rocket') this.shots.push({ k: 'r', x: mx, y: my, tx: tg, sp: 520, d, splash: T.splash, crit: isCrit, col: T.col });
+      else if (T.kind === 'mortar') this.shots.push({ k: 'm', x: mx, y: my, tx: tg, sp: 420, d, splash: T.splash, crit: isCrit, col: T.col });
+      else if (T.kind === 'flame') {
+        for (const z of live) {
+          if (z.dead) continue;
+          const dx = z.x - p.x, dy = z.y - p.y, dist = Math.hypot(dx, dy);
+          if (dist > 168 || dist < 1) continue;
+          let dlt = Math.abs(Math.atan2(dy, dx) - s.ang); if (dlt > Math.PI) dlt = Math.PI * 2 - dlt;
+          if (dlt < 0.55) this.hurt(z, d * 0.55, isCrit);
+        }
+        if (!SIM) this.fx.push({ k: 'flame', x: mx, y: my, ang: s.ang, t: 0, life: 0.12, col: T.col });
+      }
       else if (T.kind === 'tesla') { let cur = tg, pts = [[mx, my]], hit = new Set(); for (let c = 0; c < T.chain && cur; c++) { pts.push([cur.x, cur.y]); hit.add(cur); this.hurt(cur, d * (1 - c * 0.12), isCrit && c === 0); let nx = null, nd = 1e9; for (const z of live) if (!z.dead && !hit.has(z)) { const dd = Math.hypot(z.x - cur.x, z.y - cur.y); if (dd < 120 && dd < nd) { nd = dd; nx = z; } } cur = nx; } this.fx.push({ k: 'zap', pts, t: 0, life: 0.12, col: T.col }); SFX.hit(); }
       else if (T.kind === 'laser') { const ex = mx + Math.cos(s.ang) * 900, ey = my + Math.sin(s.ang) * 900; for (const z of live) { if (z.dead) continue; const t2 = ((z.x - mx) * (ex - mx) + (z.y - my) * (ey - my)) / (900 * 900); if (t2 < 0) continue; const qx = mx + (ex - mx) * t2, qy = my + (ey - my) * t2; if (Math.hypot(z.x - qx, z.y - qy) < z.r + 4) this.hurt(z, d, isCrit); } this.fx.push({ k: 'beam', x1: mx, y1: my, x2: ex, y2: ey, t: 0, life: 0.1, col: T.col }); }
-      if (T.kind !== 'tesla') SFX.shoot();
-      if (T.kind !== 'tesla' && (T.rate < 3 || (this.frames & 1))) this.muzzle(mx, my, s.ang, T.col);
+      if (T.kind === 'flame') SFX.flame();
+      else if (T.kind === 'frost') SFX.frost();
+      else if (T.kind === 'mortar') SFX.whistle();
+      else if (T.kind !== 'tesla') SFX.shoot();
+      if (T.kind !== 'tesla' && T.kind !== 'flame' && (T.rate < 3 || (this.frames & 1))) this.muzzle(mx, my, s.ang, T.col);
     }
     // projectiles
     for (const b of this.shots) {
       if (b.k === 'b') {
         b.x += b.vx * dt; b.y += b.vy * dt; if (b.y < -40 || b.x < -10 || b.x > W + 10 || b.y > this.H) { b.dead = true; continue; }
-        for (const z of this.zs) { if (z.dead) continue; const dx = z.x - b.x, dy = z.y - b.y; if (dx * dx + dy * dy < (z.r + 3) ** 2) { this.hurt(z, b.d, b.crit); this.spark(b.x, b.y, '#ffe7a3', 4, 120, 280); this.hitFx(b.x, b.y, b.col); b.dead = true; SFX.hit(); break; } }
+        for (const z of this.zs) { if (z.dead) continue; const dx = z.x - b.x, dy = z.y - b.y; if (dx * dx + dy * dy < (z.r + 3) ** 2) { this.hurt(z, b.d, b.crit, b.slow); this.spark(b.x, b.y, '#ffe7a3', 4, 120, 280); this.hitFx(b.x, b.y, b.col); b.dead = true; SFX.hit(); break; } }
       } else {
         if (b.tx && b.tx.dead) { let n = null; for (const z of this.zs) if (!z.dead && (!n || z.y > n.y)) n = z; b.tx = n; }
         const tx = b.tx ? b.tx.x : b.x, ty = b.tx ? b.tx.y : b.y - 100; const a = Math.atan2(ty - b.y, tx - b.x);
@@ -583,6 +678,8 @@ export class Game {
     }
   }
   render() {
+    if (this.view) { this.view.frame(this); return; }
+    if (!this.ctx) return;
     const c = this.ctx, H = this.H;
     // Shake offset uses the visual RNG so it does not consume gameplay rolls.
     this.shx = (this.vr() - 0.5) * this.shake + this.kickX; this.shy = (this.vr() - 0.5) * this.shake; this.base();
@@ -680,7 +777,7 @@ export class Game {
   loop(now) {
     const dt = Math.min(0.05, (now - this.last) / 1000); this.last = now;
     try { this.update(dt); this.render(); } catch (e) { console.error(e); }
-    this.frames++; if (now - this.fpsT0 >= 1000) { this.fps = this.frames * 1000 / (now - this.fpsT0); this.frames = 0; this.fpsT0 = now; }
+    this.frames++; if (now - this.fpsT0 >= 1000) { this.fps = this.frames * 1000 / (now - this.fpsT0); this.frames = 0; this.fpsT0 = now; if (this.view && this.view.noteFps) this.view.noteFps(this.fps, this.state, this.intro || 0); }
     if (this.hooks.onTick && (this.state === 'play' || this.state === 'perk')) this.hooks.onTick(this);
     requestAnimationFrame(this.loop);
   }

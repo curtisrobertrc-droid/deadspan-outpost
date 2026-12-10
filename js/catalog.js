@@ -40,6 +40,8 @@ export const CATALOG = [
 export function applyTo(game, eq, byId) {
   const g = id => byId[id] || {};
   const t = g(eq.turret); game.tkey = t.c ? n => (TUR.includes(n) ? tinted(n, t.id, t.c, t.mode) : n) : null;
+  game.turretTint = t.c || null;
   const w = g(eq.wall); game.wallKey = w.c ? tinted('sandbags', w.id, w.c, w.mode || 'color', 0.75) : null;
+  game.wallTint = w.c || null;
   game.cos = { tracer: g(eq.tracer).v || null, kill: g(eq.kill).v || null, banner: g(eq.banner).v || null };
 }

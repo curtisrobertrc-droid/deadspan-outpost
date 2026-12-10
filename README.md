@@ -7,10 +7,10 @@ More from Deadspan Arcade: [Deadspan](https://curtisrobertrc-droid.github.io/dea
 
 ## How it plays
 - The horde walks down toward your wall. Your turrets sit in a 5×3 compound behind it and fire automatically at whatever is closest to the wall.
-- **DEPLOY** (bottom button) spends scrap on a random Lv 1 turret. **Drag two turrets with the same number together to merge them** into the next tier: Pistol → Rifle → MG → Shotgun → Rocket (splash) → Tesla (chain) → Laser (pierce) → Railstorm.
+- **DEPLOY** (bottom button) spends scrap on a random Lv 1 turret. **Drag two turrets with the same number together to merge them** into the next tier: Pistol → Rifle → MG → Shotgun → Rocket (splash) → Tesla (chain) → Laser (pierce) → Railstorm → Flamer (cone) → Frost (slow) → Mortar (arcing splash) → Apex (pierce).
 - **Multipliers:** kill streaks build a scrap **combo multiplier** (up to ×5). Tap parachuting **supply drops** for scrap, ×2 fire-rate frenzy, a free turret or wall repair.
 - Every 3 waves you **pick 1 of 3 perks** (roguelite). Each night has 8 waves, and every 3rd night ends with a boss.
-- Enemy types: walkers, runners, brutes (heavy wall damage), spitters (stop short and lob acid at the wall) and the boss.
+- Enemy types: walkers, runners, brutes (heavy wall damage), spitters (stop short and lob acid at the wall) and the boss. From night 4 the walker band also includes crawlers, bloaters (they pop), leapers, shielded zombies and screamers. Nights 1–3 use the original mix. The fairness sim still eases a night the bot cannot clear.
 - Meta progression with coins: turret damage, starting scrap, wall armour, lucky deploys. Plus a daily supply streak and invite links.
 
 ## Monetisation hooks (disabled until configured in `js/config.js`)
@@ -32,5 +32,9 @@ The root `index.html` is the GitHub Pages / Telegram / itch.io / Kongregate buil
 ## Dev
 - `?bot=1` self-play bot (auto deploy, merge, pick perks), used for balancing, screenshots and clips. `?devads=1` previews ad buttons with a fake ad.
 - Balance (phone-size viewport, bot that buys upgrades with its coins, up to 10 tries per night): a fast bot clears nights 1–17 at the first attempt, needs 6 tries on boss night 18 and stalls at boss night 21. A slower, human-paced bot (1.5 s reactions, ignores supply drops) starts losing wall around night 12, needs retries on nights 15–16 and stalls at boss night 18.
-- Shared shell with Deadspan: `platform.js`, `ads.js`, `payments.js`, `audio.js`. All art is drawn in code and all sound is synthesised, with no third-party assets.
+- Shared shell with Deadspan: `platform.js`, `ads.js`, `payments.js`, `audio.js`. The battlefield is a three.js scene (`js/view3d.js`) drawn with original low-poly geometry. Combat still runs on the same board and the same wave math. If WebGL is missing, the canvas 2D renderer remains. Sound, including the layered music, is synthesised. No trackers and no new ad calls.
+- Graphics defaults to auto (high on desktop, medium on phones, low on very small devices) and steps down if play stays under 50fps. Settings can lock auto, high, medium or low. `?q=low|medium|high` locks it for a session.
 - Run locally: `python3 -m http.server 8000`
+
+## Why it is 3D
+The old backdrop was one still image with the turrets drawn flat on top, so the street never had a camera. A perspective camera, with the horde small at the far end and the compound large in front, is the thing that stops it reading as a mock-up. The phone budget stays intact because zombies are instanced (one draw per type), the pixel ratio is capped, bloom runs at about a third of the resolution, and real shadow maps are high quality only. A parallax card stack would still have been paper on a photo.
