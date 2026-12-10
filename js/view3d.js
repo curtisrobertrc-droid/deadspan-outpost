@@ -13,7 +13,7 @@ const QUAL = {
 };
 
 const BIOMES = [
-  { id: 'ruins', ground: '#6d5e4e', path: '#51483e', grass: '#6a7a3c', leaf: '#3d6240', fog: '#1a1612', skyTop: '#1a2840', skyHor: '#e0894a', sun: '#ffe0b0', hemi: '#b7c8e4', hemiG: '#5a4632', gain: [1.04, 1.0, 0.94], density: 0.016 },
+  { id: 'ruins', ground: '#6d5e4e', path: '#51483e', grass: '#6a7a3c', leaf: '#3d6240', fog: '#2a221c', skyTop: '#24324e', skyHor: '#ff8a3c', sun: '#ffc48a', hemi: '#ffb48a', hemiG: '#3a2c24', gain: [1.08, 0.98, 0.9], density: 0.02 },
   { id: 'marsh', ground: '#2a3428', path: '#1c261c', grass: '#3e7a3a', leaf: '#1d4a28', fog: '#14201a', skyTop: '#0c1814', skyHor: '#6d8a48', sun: '#d5e2a4', hemi: '#7aa088', hemiG: '#1a2818', gain: [0.96, 1.04, 0.98], density: 0.026 },
   { id: 'snow',  ground: '#c5ced6', path: '#aeb8c2', grass: '#e4ecee', leaf: '#3d5a4a', fog: '#d0d8e0', skyTop: '#24344e', skyHor: '#e2b8b4', sun: '#ffe4d0', hemi: '#d5e2f0', hemiG: '#8a96a4', gain: [0.94, 0.98, 1.08], density: 0.022 },
   { id: 'ash',   ground: '#3a2a24', path: '#241816', grass: '#5a4030', leaf: '#3a241c', fog: '#1a100e', skyTop: '#140806', skyHor: '#a33a1c', sun: '#ff7840', hemi: '#c07858', hemiG: '#2a1410', gain: [1.12, 0.94, 0.82], density: 0.024 },
@@ -21,16 +21,16 @@ const BIOMES = [
 ];
 
 const ZVIS = {
-  walker:   { h: 1.55, shoulder: 0.42, col: '#c49a6a', step: 7.5 },
-  runner:   { h: 1.48, shoulder: 0.34, col: '#d15a4a', step: 11 },
-  brute:    { h: 2.15, shoulder: 0.72, col: '#6a6a8a', step: 5.2 },
-  spitter:  { h: 1.52, shoulder: 0.44, col: '#3d9a78', step: 6.5, sac: 1 },
-  boss:     { h: 3.5,  shoulder: 1.15, col: '#8a4a9a', step: 4.2, horns: 1 },
-  crawler:  { h: 1.05, shoulder: 0.5,  col: '#7a8a58', step: 9, crawl: 1 },
-  bloater:  { h: 1.75, shoulder: 0.86, col: '#a8a848', step: 5.5, sac: 1.4 },
-  leaper:   { h: 1.72, shoulder: 0.36, col: '#c45a4a', step: 8.2 },
-  shield:   { h: 1.78, shoulder: 0.58, col: '#8a7a68', step: 5.8, shield: 1 },
-  screamer: { h: 1.92, shoulder: 0.32, col: '#d06a8a', step: 6.8, scream: 1 },
+  walker:   { h: 1.62, shoulder: 0.46, col: '#6d8f48', step: 7.5 },
+  runner:   { h: 1.5,  shoulder: 0.34, col: '#c4493a', step: 11 },
+  brute:    { h: 2.25, shoulder: 0.78, col: '#4c5270', step: 5.2 },
+  spitter:  { h: 1.55, shoulder: 0.42, col: '#2f8f72', step: 6.5, sac: 1 },
+  boss:     { h: 3.7,  shoulder: 1.2,  col: '#6a3478', step: 4.2, horns: 1 },
+  crawler:  { h: 1.05, shoulder: 0.52, col: '#5c6b3a', step: 9, crawl: 1 },
+  bloater:  { h: 1.85, shoulder: 0.9,  col: '#8a8a32', step: 5.5, sac: 1.4 },
+  leaper:   { h: 1.75, shoulder: 0.36, col: '#a33b32', step: 8.2 },
+  shield:   { h: 1.82, shoulder: 0.6,  col: '#6e5a48', step: 5.8, shield: 1 },
+  screamer: { h: 1.98, shoulder: 0.32, col: '#b04a78', step: 6.8, scream: 1 },
 };
 
 const clamp = (v, a, b) => v < a ? a : v > b ? b : v;
@@ -169,10 +169,11 @@ function zombieMaterial(vis) {
     shader.fragmentShader = shader.fragmentShader
       .replace('#include <common>', '#include <common>\nvarying float vLimb;')
       .replace('#include <color_fragment>', `#include <color_fragment>
-        if (vLimb > 0.5 && vLimb < 1.5) diffuseColor.rgb *= vec3(1.18, 1.12, 0.86);
-        else if (vLimb > 3.5 && vLimb < 5.5) diffuseColor.rgb *= vec3(0.55, 0.52, 0.5);
-        else if (vLimb > 5.5 && vLimb < 6.5) diffuseColor.rgb *= vec3(0.72, 0.74, 0.7);
-        else if (vLimb < 0.5 || (vLimb > 1.5 && vLimb < 3.5)) diffuseColor.rgb *= vec3(0.95, 0.9, 0.82);
+        if (vLimb > 0.5 && vLimb < 1.5) diffuseColor.rgb *= vec3(1.45, 1.12, 0.78);
+        else if (vLimb > 3.5 && vLimb < 5.5) diffuseColor.rgb *= vec3(0.28, 0.26, 0.24);
+        else if (vLimb > 5.5 && vLimb < 6.5) diffuseColor.rgb *= vec3(0.62, 0.64, 0.58);
+        else if (vLimb > 1.5 && vLimb < 3.5) diffuseColor.rgb *= vec3(1.25, 1.0, 0.75);
+        else diffuseColor.rgb *= vec3(0.85, 0.9, 0.7);
       `)
       .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
         if (vLimb > 6.5 && vLimb < 7.5) totalEmissiveRadiance += vec3(1.0, 0.16, 0.08) * 1.6;
@@ -186,23 +187,28 @@ function zombieMaterial(vis) {
 function buildZombieGeo(vis) {
   const box = (w, h, d) => new THREE.BoxGeometry(w, h, d);
   const parts = [];
-  const leg = box(0.15, 0.76, 0.16);
-  parts.push(tagged(leg, 4, -0.12, 0.38, 0));
-  parts.push(tagged(leg, 5, 0.12, 0.38, 0));
-  parts.push(tagged(box(0.42, 0.5, 0.26), 0, 0, 1.01, 0));
-  parts.push(tagged(box(0.28, 0.3, 0.26), 1, 0, 1.41, 0));
-  const arm = box(0.12, 0.52, 0.12);
-  parts.push(tagged(arm, 2, -0.28, 0.92, 0));
-  parts.push(tagged(arm, 3, 0.28, 0.92, 0));
-  parts.push(tagged(box(0.18, 0.05, 0.06), 7, 0, 1.46, 0.14));
-  if (vis.shield) parts.push(tagged(box(0.08, 0.78, 0.52), 6, -0.46, 1.02, 0.16));
+  const leg = box(0.11, 0.72, 0.12);
+  parts.push(tagged(leg, 4, -0.1, 0.36, 0));
+  parts.push(tagged(leg, 5, 0.1, 0.36, 0));
+  parts.push(tagged(box(0.13, 0.1, 0.2), 4, -0.1, 0.06, 0.04));
+  parts.push(tagged(box(0.13, 0.1, 0.2), 5, 0.1, 0.06, 0.04));
+  parts.push(tagged(box(0.34, 0.42, 0.2), 0, 0, 0.96, 0));
+  parts.push(tagged(box(0.5, 0.1, 0.24), 0, 0, 1.18, 0));
+  parts.push(tagged(box(0.16, 0.22, 0.02), 0, 0.18, 0.78, 0.12));
+  const head = new THREE.SphereGeometry(0.15, 8, 6);
+  parts.push(tagged(head, 1, 0, 1.42, 0.02));
+  const arm = box(0.08, 0.48, 0.08);
+  parts.push(tagged(arm, 2, -0.28, 0.9, 0.02));
+  parts.push(tagged(arm, 3, 0.28, 0.9, 0.02));
+  parts.push(tagged(box(0.14, 0.035, 0.04), 7, 0, 1.46, 0.12));
+  if (vis.shield) parts.push(tagged(box(0.06, 0.82, 0.5), 6, -0.42, 1.0, 0.18));
   if (vis.horns) {
-    parts.push(tagged(box(0.08, 0.36, 0.08), 6, -0.1, 1.72, 0, 1, 1, 1));
-    parts.push(tagged(box(0.08, 0.36, 0.08), 6, 0.1, 1.72, 0));
+    parts.push(tagged(box(0.06, 0.38, 0.06), 6, -0.1, 1.68, 0));
+    parts.push(tagged(box(0.06, 0.38, 0.06), 6, 0.1, 1.68, 0));
   }
   if (vis.sac) {
     const s = new THREE.SphereGeometry(0.2 * vis.sac, 8, 6);
-    parts.push(tagged(s, 6, 0, 1.08, 0.26));
+    parts.push(tagged(s, 6, 0, 1.02, 0.24));
   }
   return mergeGeos(parts);
 }
@@ -324,40 +330,162 @@ function makeTex(w, h, draw) {
   return t;
 }
 
+function noise2(x, y) {
+  const n = Math.sin(x * 127.1 + y * 311.7) * 43758.5453;
+  return n - Math.floor(n);
+}
 function groundTexture(biome) {
-  const t = makeTex(512, 512, (g, w, h) => {
-    g.fillStyle = biome.ground;
+  const t = makeTex(1024, 1024, (g, w, h) => {
+    const tint = biome.id === 'snow' ? '#8e98a2' : biome.id === 'marsh' ? '#3a4038' : biome.id === 'ash' ? '#3a302c' : '#3c4046';
+    g.fillStyle = tint;
     g.fillRect(0, 0, w, h);
-    for (let i = 0; i < 5000; i++) {
-      const a = Math.random() * 0.18;
-      g.fillStyle = `rgba(0,0,0,${a})`;
-      g.fillRect(Math.random() * w, Math.random() * h, 2 + Math.random() * 2, 2);
+    for (let i = 0; i < 18000; i++) {
+      const x = Math.random() * w, y = Math.random() * h;
+      const a = 0.04 + Math.random() * 0.16;
+      g.fillStyle = Math.random() > 0.5 ? `rgba(0,0,0,${a})` : `rgba(180,176,168,${a * 0.35})`;
+      g.fillRect(x, y, 1 + Math.random() * 3, 1 + Math.random() * 2);
     }
-    for (let i = 0; i < 800; i++) {
-      g.fillStyle = `rgba(255,255,255,${Math.random() * 0.04})`;
-      g.fillRect(Math.random() * w, Math.random() * h, 1, 1);
-    }
-    g.fillStyle = biome.path;
-    g.globalAlpha = 0.55;
-    g.fillRect(196, 0, 120, 512);
-    g.globalAlpha = 0.35;
-    g.fillRect(176, 0, 20, 512);
-    g.fillRect(316, 0, 20, 512);
-    g.globalAlpha = 1;
-    g.strokeStyle = 'rgba(0,0,0,0.35)';
-    g.lineWidth = 1;
-    for (let i = 0; i < 36; i++) {
+    g.strokeStyle = 'rgba(12,12,14,0.85)';
+    g.lineWidth = 2;
+    g.lineCap = 'round';
+    for (let i = 0; i < 70; i++) {
       g.beginPath();
       let x = Math.random() * w, y = Math.random() * h;
       g.moveTo(x, y);
-      for (let k = 0; k < 6; k++) { x += (Math.random() - 0.5) * 50; y += (Math.random() - 0.3) * 40; g.lineTo(x, y); }
+      const segs = 5 + (i % 6);
+      for (let k = 0; k < segs; k++) {
+        x += (noise2(i, k) - 0.5) * 90;
+        y += (noise2(k, i) - 0.35) * 70;
+        g.lineTo(x, y);
+      }
       g.stroke();
+      g.strokeStyle = 'rgba(70,68,64,0.35)';
+      g.lineWidth = 1;
+      g.stroke();
+      g.strokeStyle = 'rgba(12,12,14,0.75)';
+      g.lineWidth = 2;
+    }
+    for (let i = 0; i < 9; i++) {
+      const x = 80 + (i * 97) % (w - 160), y = 40 + (i * 173) % (h - 80);
+      const rad = 28 + (i % 4) * 16;
+      const pud = g.createRadialGradient(x, y, 2, x, y, rad);
+      pud.addColorStop(0, 'rgba(18,22,28,0.72)');
+      pud.addColorStop(0.7, 'rgba(40,48,58,0.35)');
+      pud.addColorStop(1, 'rgba(0,0,0,0)');
+      g.fillStyle = pud;
+      g.beginPath(); g.ellipse(x, y, rad, rad * 0.62, i, 0, 7); g.fill();
+      g.strokeStyle = 'rgba(210,220,230,0.28)';
+      g.lineWidth = 1.5;
+      g.beginPath(); g.ellipse(x - 4, y - 3, rad * 0.45, 3, -0.4, 0, 7); g.stroke();
+    }
+    g.fillStyle = 'rgba(90,78,66,0.55)';
+    for (let i = 0; i < 80; i++) {
+      g.save();
+      g.translate(Math.random() * w, Math.random() * h);
+      g.rotate(Math.random() * 6);
+      g.fillRect(0, 0, 6 + Math.random() * 18, 3 + Math.random() * 6);
+      g.restore();
+    }
+    g.fillStyle = 'rgba(20,12,8,0.45)';
+    for (let i = 0; i < 6; i++) {
+      g.beginPath();
+      g.ellipse(120 + i * 150, 200 + (i % 3) * 220, 40, 18, i, 0, 7);
+      g.fill();
     }
   });
   t.wrapS = t.wrapT = THREE.RepeatWrapping;
-  t.repeat.set(4, 5);
-  t.anisotropy = 4;
+  t.repeat.set(3, 4);
+  t.anisotropy = 8;
   return t;
+}
+function bunkerTexture() {
+  const t = makeTex(512, 512, (g, w, h) => {
+    g.fillStyle = '#5e666e';
+    g.fillRect(0, 0, w, h);
+    const plates = 4;
+    const pw = w / plates, ph = h / plates;
+    for (let r = 0; r < plates; r++) {
+      for (let c = 0; c < plates; c++) {
+        const x = c * pw + 3, y = r * ph + 3;
+        const grd = g.createLinearGradient(x, y, x, y + ph);
+        grd.addColorStop(0, '#8b949e');
+        grd.addColorStop(0.45, '#6a727c');
+        grd.addColorStop(1, '#4e565e');
+        g.fillStyle = grd;
+        g.fillRect(x, y, pw - 6, ph - 6);
+        g.strokeStyle = 'rgba(20,24,28,0.65)';
+        g.lineWidth = 3;
+        g.strokeRect(x, y, pw - 6, ph - 6);
+        g.fillStyle = '#2c3238';
+        for (const [bx, by] of [[10, 10], [pw - 22, 10], [10, ph - 22], [pw - 22, ph - 22]]) {
+          g.beginPath(); g.arc(x + bx, y + by, 3.2, 0, 7); g.fill();
+          g.fillStyle = '#9aa3ad';
+          g.beginPath(); g.arc(x + bx - 0.6, y + by - 0.6, 1.2, 0, 7); g.fill();
+          g.fillStyle = '#2c3238';
+        }
+      }
+    }
+    for (let i = 0; i < 28; i++) {
+      g.fillStyle = i % 2 ? '#141414' : '#f2c01a';
+      g.fillRect(i * (w / 28), 0, w / 28 + 1, 36);
+    }
+    g.fillStyle = 'rgba(0,0,0,0.25)';
+    g.fillRect(0, 36, w, 8);
+  });
+  t.colorSpace = THREE.SRGBColorSpace;
+  t.anisotropy = 8;
+  return t;
+}
+function facadeTexture() {
+  const color = makeTex(256, 512, (g, w, h) => {
+    g.fillStyle = '#6a655c';
+    g.fillRect(0, 0, w, h);
+    for (let i = 0; i < 2500; i++) {
+      g.fillStyle = `rgba(0,0,0,${Math.random() * 0.2})`;
+      g.fillRect(Math.random() * w, Math.random() * h, 2, 2);
+    }
+    for (let r = 0; r < 7; r++) {
+      for (let c = 0; c < 3; c++) {
+        const x = 16 + c * 80, y = 18 + r * 70;
+        g.fillStyle = '#1c1916';
+        g.fillRect(x, y, 52, 46);
+        const roll = noise2(r * 3.1, c * 9.2);
+        if (roll > 0.62) {
+          g.fillStyle = roll > 0.84 ? '#ffb15e' : '#7f96b0';
+          g.globalAlpha = 0.7;
+          g.fillRect(x + 5, y + 5, 42, 36);
+          g.globalAlpha = 1;
+        } else if (roll < 0.18) {
+          g.fillStyle = '#3a342c';
+          g.beginPath();
+          g.moveTo(x, y + 46); g.lineTo(x + 26, y + 8); g.lineTo(x + 52, y + 46); g.fill();
+        }
+        g.strokeStyle = '#3e3a34';
+        g.lineWidth = 4;
+        g.strokeRect(x - 2, y - 2, 56, 50);
+      }
+    }
+    g.strokeStyle = 'rgba(20,16,12,0.7)';
+    g.lineWidth = 2;
+    g.beginPath(); g.moveTo(20, 40); g.lineTo(80, 220); g.lineTo(40, 400); g.stroke();
+    g.beginPath(); g.moveTo(200, 30); g.lineTo(140, 260); g.lineTo(210, 480); g.stroke();
+  });
+  const glow = makeTex(256, 512, (g, w, h) => {
+    g.fillStyle = '#000';
+    g.fillRect(0, 0, w, h);
+    for (let r = 0; r < 7; r++) {
+      for (let c = 0; c < 3; c++) {
+        const roll = noise2(r * 3.1, c * 9.2);
+        if (roll > 0.62) {
+          g.fillStyle = roll > 0.84 ? '#ffb15e' : '#9eb6d0';
+          g.fillRect(21 + c * 80, 23 + r * 70, 42, 36);
+        }
+      }
+    }
+    g.globalAlpha = 1;
+  });
+  color.anisotropy = glow.anisotropy = 4;
+  return { color, glow };
 }
 
 function softTex() {
@@ -439,18 +567,27 @@ export function createView(canvas) {
   sun.shadow.camera.left = sun.shadow.camera.bottom = -18;
   sun.shadow.camera.right = sun.shadow.camera.top = 18;
   sun.shadow.bias = -0.0006;
-  const fill = new THREE.DirectionalLight(0xc5d4ee, 1.35);
+  const fill = new THREE.DirectionalLight(0xc5d4ee, 0.85);
   fill.position.set(-4, 7, 12);
-  scene.add(hemi, amb, sun, sun.target, fill);
+  const rim = new THREE.DirectionalLight(0xff6a2a, 2.2);
+  rim.position.set(7, 4, 14);
+  scene.add(hemi, amb, sun, sun.target, fill, rim);
   sun.target.position.set(0, 0, 5);
 
-  const groundMat = std(0xffffff, 0.92, 0.02);
+  const groundMat = std(0xffffff, 0.72, 0.16);
   groundMat.map = groundTexture(BIOMES[0]);
-  const ground = new THREE.Mesh(new THREE.PlaneGeometry(64, 64), groundMat);
+  const ground = new THREE.Mesh(new THREE.PlaneGeometry(48, 48), groundMat);
   ground.rotation.x = -Math.PI / 2;
-  ground.position.set(0, 0, 4);
+  ground.position.set(0, 0, 6);
   ground.receiveShadow = true;
   scene.add(ground);
+  const bunkerMat = std(0xffffff, 0.46, 0.55);
+  bunkerMat.map = bunkerTexture();
+  const bunker = new THREE.Mesh(new THREE.PlaneGeometry(14, 14), bunkerMat);
+  bunker.rotation.x = -Math.PI / 2;
+  bunker.position.set(0, 0.025, -6.4);
+  bunker.receiveShadow = true;
+  scene.add(bunker);
 
   const grassMat = sway(std(0x5a6a34, 0.9, 0.0), 0.22);
   const grassGeo = new THREE.ConeGeometry(0.14, 0.46, 4);
@@ -475,51 +612,68 @@ export function createView(canvas) {
   rocks.receiveShadow = true;
   scene.add(rocks);
 
-  const concMat = std(0x6a655c, 0.86, 0.08);
-  const bagMat = std(0x8d7348, 0.82, 0.04);
-  const wallBlocks = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 0.85, 0.7), concMat, 18);
-  const wallBags = new THREE.InstancedMesh(new THREE.BoxGeometry(0.92, 0.32, 0.55), bagMat, 18);
-  wallBlocks.frustumCulled = wallBags.frustumCulled = false;
+  const concMat = std(0x7a756c, 0.72, 0.18);
+  const bagMat = std(0xc4a36a, 0.84, 0.02);
+  const wallBlocks = new THREE.InstancedMesh(new THREE.BoxGeometry(0.95, 0.55, 0.72), concMat, 16);
+  const bagGeo = new THREE.CylinderGeometry(0.13, 0.15, 0.52, 6);
+  bagGeo.rotateZ(Math.PI / 2);
+  const wallBags = new THREE.InstancedMesh(bagGeo, bagMat, 40);
+  const wireMat = std(0x2a2e32, 0.35, 0.85);
+  const wire = new THREE.InstancedMesh(new THREE.TorusGeometry(0.16, 0.012, 4, 8), wireMat, 24);
+  wallBlocks.frustumCulled = wallBags.frustumCulled = wire.frustumCulled = false;
   wallBlocks.castShadow = wallBags.castShadow = true;
   wallBlocks.receiveShadow = wallBags.receiveShadow = true;
-  scene.add(wallBlocks, wallBags);
+  scene.add(wallBlocks, wallBags, wire);
 
-  const winTex = makeTex(128, 256, (g) => {
-    g.fillStyle = '#1a1c22';
-    g.fillRect(0, 0, 128, 256);
-    for (let y = 8; y < 248; y += 18) {
-      for (let x = 8; x < 120; x += 16) {
-        if (Math.random() > 0.42) {
-          g.globalAlpha = 0.35 + Math.random() * 0.65;
-          g.fillStyle = Math.random() > 0.72 ? '#ffb15a' : '#b9d4ff';
-          g.fillRect(x, y, 8, 11);
-        }
-      }
-    }
-    g.globalAlpha = 1;
-  });
-  const bldMat = std(0x8a9098, 0.7, 0.15);
-  bldMat.map = winTex;
-  bldMat.emissiveMap = winTex;
+  const facades = facadeTexture();
+  const bldMat = std(0xffffff, 0.78, 0.08);
+  bldMat.map = facades.color;
+  bldMat.emissiveMap = facades.glow;
   bldMat.emissive = new THREE.Color('#ffd0a0');
-  bldMat.emissiveIntensity = 0.35;
+  bldMat.emissiveIntensity = 0.85;
   const buildings = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1), bldMat, 10);
   buildings.frustumCulled = false;
   scene.add(buildings);
 
-  const carMat = std(0x8d6a48, 0.62, 0.22);
-  const carBody = new THREE.BoxGeometry(1.15, 0.38, 2.3);
-  carBody.translate(0, 0.42, 0);
-  const carCab = new THREE.BoxGeometry(0.95, 0.32, 1.05);
-  carCab.translate(0, 0.74, -0.15);
+  const carMat = std(0x6a5040, 0.55, 0.42);
+  const wheel = new THREE.CylinderGeometry(0.22, 0.22, 0.14, 8);
+  wheel.rotateZ(Math.PI / 2);
   const carGeo = mergeGeos([
-    tagged(carBody, 0, 0, 0, 0),
-    tagged(carCab, 0, 0, 0, 0),
+    tagged(new THREE.BoxGeometry(1.15, 0.32, 2.5), 0, 0, 0.38, 0),
+    tagged(new THREE.BoxGeometry(1.0, 0.38, 1.15), 0, 0, 0.7, -0.15),
+    tagged(new THREE.BoxGeometry(1.05, 0.08, 0.9), 0, 0, 0.58, 0.85),
+    tagged(wheel, 0, -0.55, 0.22, 0.75),
+    tagged(wheel, 0, 0.55, 0.22, 0.75),
+    tagged(wheel, 0, -0.55, 0.22, -0.75),
+    tagged(wheel, 0, 0.55, 0.22, -0.75),
   ]);
   const cars = new THREE.InstancedMesh(carGeo, carMat, 6);
   cars.frustumCulled = false;
   cars.castShadow = true;
   scene.add(cars);
+  const jersey = new THREE.InstancedMesh(new THREE.BoxGeometry(1.3, 0.62, 0.38), std(0x8a8e86, 0.7, 0.15), 8);
+  jersey.frustumCulled = false;
+  scene.add(jersey);
+  const lamps = [];
+  for (let i = 0; i < 4; i++) {
+    const g = new THREE.Group();
+    const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.07, 2.4, 6), std(0x2a2e32, 0.4, 0.7));
+    pole.position.y = 1.2;
+    const head = new THREE.Mesh(new THREE.BoxGeometry(0.45, 0.1, 0.22), new THREE.MeshStandardMaterial({ color: 0xffe2a8, emissive: 0xffb25a, emissiveIntensity: 1.4, roughness: 0.3 }));
+    head.position.y = 2.45;
+    const light = new THREE.PointLight(0xffc48a, 0, 8, 2);
+    light.position.y = 2.3;
+    g.add(pole, head, light);
+    scene.add(g);
+    lamps.push({ g, light });
+  }
+  const bgTex = new THREE.TextureLoader().load(new URL('../assets/img/bg.webp', import.meta.url).href);
+  bgTex.colorSpace = THREE.SRGBColorSpace;
+  bgTex.repeat.set(1, 0.3);
+  bgTex.offset.set(0, 0.7);
+  const backdrop = new THREE.Mesh(new THREE.PlaneGeometry(42, 14), new THREE.MeshBasicMaterial({ map: bgTex }));
+  backdrop.position.set(0, 7.2, 23);
+  scene.add(backdrop);
 
   const flameMat = new THREE.MeshBasicMaterial({ color: 0xff7a2a, transparent: true, opacity: 0.95, blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false });
   const fires = [];
@@ -527,10 +681,11 @@ export function createView(canvas) {
     const g = new THREE.Group();
     const bowl = new THREE.Mesh(new THREE.CylinderGeometry(0.28, 0.18, 0.22, 6), std(0x1a1c20, 0.6, 0.5));
     bowl.position.y = 0.2;
-    const flame = new THREE.Mesh(new THREE.SphereGeometry(0.16, 6, 5), flameMat);
-    flame.position.y = 0.48;
-    const light = new THREE.PointLight(0xff6a22, 0, 7.5, 2);
-    light.position.y = 0.55;
+    const flame = new THREE.Mesh(new THREE.SphereGeometry(0.34, 8, 6), flameMat);
+    flame.scale.set(1, 1.45, 1);
+    flame.position.y = 0.85;
+    const light = new THREE.PointLight(0xff6a22, 0, 9, 2);
+    light.position.y = 0.7;
     g.add(bowl, flame, light);
     scene.add(g);
     fires.push({ g, flame, light });
@@ -562,6 +717,11 @@ export function createView(canvas) {
   sparkGeo.setAttribute('color', new THREE.BufferAttribute(sparkCol, 3));
   const sparks = new THREE.Points(sparkGeo, new THREE.PointsMaterial({ size: 0.12, vertexColors: true, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, sizeAttenuation: true }));
   scene.add(sparks);
+  const casingMesh = new THREE.InstancedMesh(new THREE.BoxGeometry(0.05, 0.035, 0.11), std(0xe2b15a, 0.28, 0.8), 40);
+  casingMesh.frustumCulled = false;
+  casingMesh.count = 0;
+  scene.add(casingMesh);
+  const casings = [];
 
   const blob = new THREE.InstancedMesh(new THREE.CircleGeometry(0.42, 10).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: 0x000000, transparent: true, opacity: 0.38, depthWrite: false }), MAX_Z + SLOT_N);
   blob.frustumCulled = false;
@@ -599,10 +759,17 @@ export function createView(canvas) {
     accent.emissiveIntensity = lv >= 7 ? 0.75 : 0.32;
     const dark = std(0x17191e, 0.55, 0.4);
     const root = new THREE.Group();
-    const base = new THREE.Mesh(new THREE.CylinderGeometry(0.48, 0.56, 0.24, 8), metal);
-    base.position.y = 0.12;
+    const base = new THREE.Mesh(new THREE.CylinderGeometry(0.5, 0.58, 0.28, 10), metal);
+    base.position.y = 0.16;
     base.castShadow = true;
-    const collar = new THREE.Mesh(new THREE.CylinderGeometry(0.3, 0.34, 0.14, 8), accent);
+    const skirt = new THREE.Mesh(new THREE.TorusGeometry(0.52, 0.045, 6, 16), accent);
+    skirt.rotation.x = Math.PI / 2;
+    skirt.position.y = 0.3;
+    const cheekL = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.22, 0.34), dark);
+    cheekL.position.set(-0.22, 0.42, 0.05);
+    const cheekR = cheekL.clone();
+    cheekR.position.x = 0.22;
+    const collar = new THREE.Mesh(new THREE.CylinderGeometry(0.28, 0.32, 0.12, 8), accent);
     collar.position.y = 0.28;
     collar.castShadow = true;
     const yoke = new THREE.Group();
@@ -665,15 +832,36 @@ export function createView(canvas) {
     muzzle.add(flash);
     recoil.add(muzzle);
     yoke.add(recoil);
-    root.add(base, collar, yoke);
+    root.add(base, skirt, cheekL, cheekR, collar, yoke);
     root.userData.lv = lv;
     return root;
   }
 
   const pads = [];
-  const padGeo = new THREE.CylinderGeometry(0.78, 0.84, 0.08, 6);
+  const padTex = makeTex(128, 128, (g) => {
+    g.fillStyle = '#4a525c';
+    g.fillRect(0, 0, 128, 128);
+    for (let i = 0; i < 400; i++) {
+      g.fillStyle = `rgba(255,255,255,${Math.random() * 0.05})`;
+      g.fillRect(Math.random() * 128, Math.random() * 128, 2, 2);
+    }
+    for (let i = 0; i < 16; i++) {
+      g.fillStyle = i % 2 ? '#111' : '#f0c014';
+      const a0 = i / 16 * Math.PI * 2, a1 = (i + 1) / 16 * Math.PI * 2;
+      g.beginPath(); g.moveTo(64, 64); g.arc(64, 64, 62, a0, a1); g.closePath(); g.fill();
+    }
+    g.fillStyle = '#5c656f';
+    g.beginPath(); g.arc(64, 64, 46, 0, 7); g.fill();
+    g.strokeStyle = '#d7dee6';
+    g.lineWidth = 2;
+    g.beginPath(); g.arc(64, 64, 46, 0, 7); g.stroke();
+    g.fillStyle = '#2a3036';
+    for (const [x, y] of [[64, 28], [64, 100], [28, 64], [100, 64]]) { g.beginPath(); g.arc(x, y, 3, 0, 7); g.fill(); }
+  });
+  const padGeo = new THREE.CylinderGeometry(0.92, 0.98, 0.1, 8);
   for (let i = 0; i < SLOT_N; i++) {
-    const mat = std(0x667488, 0.55, 0.28);
+    const mat = std(0xffffff, 0.42, 0.62);
+    mat.map = padTex;
     mat.emissive = new THREE.Color(0x000000);
     const mesh = new THREE.Mesh(padGeo, mat);
     mesh.receiveShadow = true;
@@ -794,8 +982,8 @@ export function createView(canvas) {
   const whiteCol = new THREE.Color('#ffffff');
   const camPos = new THREE.Vector3();
   const camLook = new THREE.Vector3();
-  const lookA = new THREE.Vector3(0, 0.1, 0.55);
-  const lookB = new THREE.Vector3(0, 0.4, -0.4);
+  const lookA = new THREE.Vector3(0, 0.35, 3.4);
+  const lookB = new THREE.Vector3(0, 1.1, 0.6);
   const finLook = new THREE.Vector3();
   const nightColTop = new THREE.Color('#070912');
   const nightHor = new THREE.Color('#1a2744');
@@ -887,8 +1075,8 @@ export function createView(canvas) {
     const d = dummy;
     for (let i = 0; i < q.grass; i++) {
       const side = i % 2 === 0 ? -1 : 1;
-      const lane = 3.4 + (i % 7) * 0.55;
-      d.position.set(side * lane, 0, -2 + (i * 1.7) % 20);
+      const lane = 5.1 + (i % 5) * 0.45;
+      d.position.set(side * lane, 0, -1 + (i * 1.7) % 18);
       d.rotation.set(0, i, 0);
       const s = 0.7 + (i % 5) * 0.18;
       d.scale.set(s, 0.6 + (i % 4) * 0.25, s);
@@ -922,21 +1110,16 @@ export function createView(canvas) {
       rocks.setMatrixAt(i, d.matrix);
     }
     rocks.instanceMatrix.needsUpdate = true;
-    for (let i = 0; i < 18; i++) {
-      const x = -8.5 + i * 1.0;
-      d.position.set(x, 0.42, 0);
+    for (let i = 0; i < 16; i++) {
+      const x = -6.4 + i * 0.85;
+      d.position.set(x, 0.28, 0);
       d.rotation.set(0, 0, 0);
       d.scale.set(1, 1, 1);
       d.updateMatrix();
       wallBlocks.setMatrixAt(i, d.matrix);
-      d.position.set(x, 0.98, 0.02);
-      d.rotation.y = (i % 2) * 0.15;
-      d.updateMatrix();
-      wallBags.setMatrixAt(i, d.matrix);
     }
     wallBlocks.instanceMatrix.needsUpdate = true;
-    wallBags.instanceMatrix.needsUpdate = true;
-    const bspecs = [[-7, 5, 3, 2], [7.5, 7, 4, 2.2], [-5, 9, 2.4, 2], [5, 11, 3.2, 2.4], [0, 14, 5, 3], [-8, 16, 3, 2.6], [8, 15, 3.4, 2.8], [-2, 18, 4, 3.4], [3, 17, 2.2, 2], [6.5, 12, 2, 1.6]];
+    const bspecs = [[-4.6, 4.2, 2.2, 3.2], [4.8, 5.5, 2.4, 4.1], [-5.2, 9, 1.8, 2.6], [5.1, 10.5, 2.2, 3.4], [-4.4, 14, 2.6, 4.6], [4.6, 15.2, 2.1, 3.2], [-5.4, 18, 2.4, 5.2], [5.3, 17.4, 1.8, 2.8], [0.2, 20, 3.4, 6.2], [3.2, 12.2, 1.5, 2.2]];
     for (let i = 0; i < 10; i++) {
       const [x, z, w, hgt] = bspecs[i];
       d.position.set(x, hgt / 2, z);
@@ -946,7 +1129,7 @@ export function createView(canvas) {
       buildings.setMatrixAt(i, d.matrix);
     }
     buildings.instanceMatrix.needsUpdate = true;
-    const cspecs = [[-2.2, 3.2, 0.4, 1], [2.4, 6.5, -0.3, 1.05], [-1.6, 10, 0.2, 0.9], [2.1, 13.5, 1.2, 1.1], [-2.6, 16, -0.5, 0.85], [1.4, 8.2, 2.4, 0.7]];
+    const cspecs = [[-1.7, 2.6, 0.35, 1], [1.85, 5.4, -0.5, 1.05], [-1.45, 8.6, 0.15, 0.95], [1.7, 11.8, 2.5, 1.05], [-1.9, 15.2, -0.2, 0.9], [1.35, 7.2, 1.1, 0.85]];
     for (let i = 0; i < 6; i++) {
       const [x, z, rot, sc] = cspecs[i];
       d.position.set(x, 0, z);
@@ -956,9 +1139,21 @@ export function createView(canvas) {
       cars.setMatrixAt(i, d.matrix);
     }
     cars.instanceMatrix.needsUpdate = true;
-  fires[0].g.position.set(-6.6, 0, -0.35);
-  fires[1].g.position.set(6.6, 0, -0.35);
-  fires[2].g.position.set(5.4, 0, 6.2);
+    const bars = [[-3.1, 3.2], [3.1, 4.4], [-3.15, 8.8], [3.15, 9.6], [-3.05, 13.5], [3.2, 14.2], [-2.9, 6.1], [2.95, 16.4]];
+    for (let i = 0; i < 8; i++) {
+      d.position.set(bars[i][0], 0.32, bars[i][1]);
+      d.rotation.set(0, i % 2 ? 0.15 : -0.1, 0);
+      d.scale.set(1, 1, 1);
+      d.updateMatrix();
+      jersey.setMatrixAt(i, d.matrix);
+    }
+    jersey.instanceMatrix.needsUpdate = true;
+    const lampAt = [[-3.4, 2.2], [3.4, 6.5], [-3.5, 11], [3.45, 15]];
+    for (let i = 0; i < lamps.length; i++) lamps[i].g.position.set(lampAt[i][0], 0, lampAt[i][1]);
+    const burn = [[-1.7, 2.6], [1.85, 5.4], [1.7, 11.8]];
+    for (let i = 0; i < fires.length && i < burn.length; i++) {
+      fires[i].g.position.set(burn[i][0], 0.4, burn[i][1]);
+    }
   }
 
   function showBiome(game) {
@@ -986,22 +1181,37 @@ export function createView(canvas) {
   function syncWall(game) {
     const pct = game.wallMax > 0 ? game.wall / game.wallMax : 1;
     const tint = game.wallTint ? new THREE.Color(game.wallTint) : null;
-    for (let i = 0; i < 18; i++) {
+    for (let i = 0; i < 16; i++) {
       const broken = pct < ((i % 5) + 1) * 0.16;
-      const x = -8.5 + i * 1.0;
-      dummy.position.set(x, broken ? 0.18 : 0.42, broken ? 0.08 : 0);
-      dummy.rotation.set(broken ? 0.15 : 0, broken ? 0.2 : 0, broken ? 0.25 : 0);
+      const x = -6.4 + i * 0.85;
+      dummy.position.set(x, broken ? 0.12 : 0.28, broken ? 0.06 : 0);
+      dummy.rotation.set(broken ? 0.2 : 0, 0, broken ? 0.15 : 0);
       dummy.scale.set(1, broken ? 0.55 : 1, 1);
       dummy.updateMatrix();
       wallBlocks.setMatrixAt(i, dummy.matrix);
-      dummy.position.set(x, broken ? 0.42 : 0.98, 0.02);
-      dummy.rotation.set(0, (i % 2) * 0.2, broken ? 0.4 : 0);
-      dummy.scale.set(1, 1, 1);
+    }
+    for (let i = 0; i < 40; i++) {
+      const col = i % 20;
+      const row = (i / 20) | 0;
+      const broken = pct < ((col % 5) + 1) * 0.16;
+      const x = -6.2 + col * 0.65;
+      dummy.position.set(x, (broken ? 0.28 : 0.62) + row * 0.26, (row ? 0.12 : -0.1));
+      dummy.rotation.set(broken ? 0.6 : 0, (col % 2) * 0.2, 0);
+      dummy.scale.set(broken ? 0.85 : 1, 1, 1);
       dummy.updateMatrix();
       wallBags.setMatrixAt(i, dummy.matrix);
     }
+    for (let i = 0; i < 24; i++) {
+      const broken = pct < ((i % 5) + 1) * 0.18;
+      dummy.position.set(-6.2 + i * 0.54, broken ? 0.35 : 1.18, 0.02);
+      dummy.rotation.set(Math.PI / 2, i * 0.4, broken ? 1.2 : 0);
+      dummy.scale.setScalar(broken ? 0.4 : 1);
+      dummy.updateMatrix();
+      wire.setMatrixAt(i, dummy.matrix);
+    }
     wallBlocks.instanceMatrix.needsUpdate = true;
     wallBags.instanceMatrix.needsUpdate = true;
+    wire.instanceMatrix.needsUpdate = true;
     if (tint) {
       concMat.color.set('#6d675c').lerp(tint, 0.55);
       bagMat.color.set('#c2a36a').lerp(tint, 0.45);
@@ -1139,8 +1349,16 @@ export function createView(canvas) {
       if (recoil) recoil.position.z = -Math.max(0, s.kick) * 0.2;
       if (flash) {
         flash.visible = s.kick > 0.45 && (game.fxLevel ?? 2) > 0;
-        flash.scale.setScalar(0.6 + s.kick * 1.4 + s.lv * 0.05);
+        flash.scale.setScalar(0.8 + s.kick * 1.8 + s.lv * 0.06);
       }
+      const tierNow = game.tiers && game.tiers[s.lv];
+      if (s.kick > 0.82 && !s._cased && (game.fxLevel ?? 2) > 0 && tierNow && tierNow.kind !== 'tesla' && tierNow.kind !== 'laser' && tierNow.kind !== 'flame') {
+        s._cased = true;
+        const dx = Math.cos(s.ang), dy = Math.sin(s.ang);
+        casings.push({ x: w.x - dx * 0.15, y: 0.7, z: w.z + dy * 0.15, vx: -dx * 1.4 + (i % 2 ? 0.8 : -0.8), vy: 2.2, vz: dy * 1.2, life: 0.7 });
+        if (casings.length > 40) casings.shift();
+      }
+      if (s.kick < 0.25) s._cased = false;
       if (s.born > 0.12) {
         pillar.visible = true;
         pillar.position.set(w.x, 1.2, w.z);
@@ -1380,12 +1598,10 @@ export function createView(canvas) {
     const night = api.nightAmt || 0;
     for (let i = 0; i < fires.length; i++) {
       const f = fires[i];
-      const on = i < q.fires;
-      f.g.visible = on;
-      if (!on) { f.light.intensity = 0; continue; }
+      f.g.visible = true;
       const flick = 0.75 + Math.sin(api.clock * 11 + i * 2.2) * 0.18 + Math.sin(api.clock * 23 + i) * 0.08;
-      f.flame.scale.setScalar(0.85 + flick * 0.5);
-      f.light.intensity = (2.5 + night * 6) * flick;
+      f.flame.scale.set(0.7 + flick * 0.35, 0.9 + flick * 0.7, 0.7 + flick * 0.35);
+      f.light.intensity = i < q.fires ? (6 + night * 10) * flick : 0;
     }
     const wp = game.info && game.info.waves > 1 ? clamp((Math.max(game.wave, 1) - 1) / (game.info.waves - 1), 0, 1) : 0;
     const wantDawn = (game.over && game.wall > 0) || (game.state === 'end' && game.wall > 0) ? 1 : 0;
@@ -1398,10 +1614,12 @@ export function createView(canvas) {
     skyMat.uniforms.uNight.value = api.nightAmt;
     skyMat.uniforms.uDawn.value = api.dawn;
     const sunLift = 0.35 + (1 - api.nightAmt) * 0.5 + api.dawn * 0.4;
-    skyMat.uniforms.uSun.value.set(-0.55, sunLift, 0.35);
-    sun.intensity = 1.5 + (1 - api.nightAmt) * 1.6 + api.dawn * 1.1;
-    sun.position.set(-8, 8 + sunLift * 10, 6);
-    hemi.intensity = 0.45 + (1 - api.nightAmt) * 0.5 + api.dawn * 0.35;
+    skyMat.uniforms.uSun.value.set(-0.25, sunLift, -0.2);
+    sun.intensity = 2.6 + (1 - api.nightAmt) * 1.1 + api.dawn * 0.8;
+    sun.position.set(4, 11 + sunLift * 6, -12);
+    sun.color.set('#ffd7a8');
+    rim.intensity = 1.5 + api.nightAmt * 1.6;
+    hemi.intensity = 0.55 + (1 - api.nightAmt) * 0.35 + api.dawn * 0.3;
     renderer.toneMappingExposure = 1.28 + api.dawn * 0.22 - api.nightAmt * 0.08 + Math.min(game.bossFlash || 0, 1) * 0.35;
     bldMat.emissiveIntensity = 0.15 + api.nightAmt * 0.55;
     if (grassMat.userData.shader) grassMat.userData.shader.uniforms.uTime.value = api.clock;
@@ -1427,18 +1645,23 @@ export function createView(canvas) {
     dustGeo.setDrawRange(0, n);
     dustGeo.attributes.position.needsUpdate = true;
     dust.material.color.set(biome === 'snow' ? 0xf4f8ff : biome === 'ash' ? 0xff8844 : biome === 'marsh' ? 0xc6e6a0 : 0xe7d7c0);
+    fogMat.color.set(biome === 'snow' ? 0xe7eef6 : 0x6a5344);
+    fogMat.opacity = biome === 'snow' ? 0.22 : 0.28;
     for (let i = 0; i < fogCards.length; i++) {
-      fogCards[i].position.x = Math.sin(api.clock * 0.15 + i) * 2 + (i - 1.5) * 2.4;
-      fogCards[i].position.z = 3 + i * 3.2 + Math.cos(api.clock * 0.07 + i) * 0.6;
+      const rise = (api.clock * 0.25 + i * 0.7) % 3;
+      fogCards[i].position.x = Math.sin(api.clock * 0.15 + i) * 1.4 + (i % 2 ? -1.6 : 1.7);
+      fogCards[i].position.y = 0.6 + rise;
+      fogCards[i].position.z = 2.4 + (i * 3.1) % 12;
       fogCards[i].lookAt(camera.position.x, fogCards[i].position.y, camera.position.z);
     }
+    for (let i = 0; i < lamps.length; i++) lamps[i].light.intensity = (api.q && i < api.q.fires) ? 3.5 + Math.sin(api.clock * 6 + i) * 0.4 : (i < 2 ? 1.2 : 0);
   }
 
   function updateCamera(game) {
     const introT = game.intro > 0 ? clamp(game.intro / 1.5, 0, 1) : 0;
     const k = smooth(introT);
-    const playP = tmp.set(0, 8.9, -12.4);
-    const airP = tmp2.set(2.6, 16.8, 5.5);
+    const playP = tmp.set(0, 8.15, -8.35);
+    const airP = tmp2.set(2.2, 15.5, 6.2);
     const pos = camPos.lerpVectors(playP, airP, k);
     const look = camLook.lerpVectors(lookA, lookB, k);
     const boss = clamp(game.bossFlash || 0, 0, 1);
@@ -1460,7 +1683,7 @@ export function createView(canvas) {
     camera.position.copy(pos);
     camera.lookAt(look);
     camera.rotation.z += boss * 0.04 + (game.kickX || 0) * 0.004;
-    camera.fov = 64 + boss * 3 - fin * 5;
+    camera.fov = 56 + boss * 3 - fin * 5;
     camera.updateProjectionMatrix();
   }
 
@@ -1591,6 +1814,28 @@ export function createView(canvas) {
     return { x, y, slot: -1, dropIndex };
   };
 
+  function tickCasings(dt) {
+    for (let i = casings.length - 1; i >= 0; i--) {
+      const c = casings[i];
+      c.life -= dt;
+      c.vy -= 8 * dt;
+      c.x += c.vx * dt; c.y += c.vy * dt; c.z += c.vz * dt;
+      if (c.y < 0.06) { c.y = 0.06; c.vy *= -0.25; c.vx *= 0.5; c.vz *= 0.5; }
+      if (c.life <= 0) casings.splice(i, 1);
+    }
+    const n = Math.min(casings.length, 40);
+    casingMesh.count = n;
+    for (let i = 0; i < n; i++) {
+      const c = casings[i];
+      dummy.position.set(c.x, c.y, c.z);
+      dummy.rotation.set(c.life * 9, 0, c.life * 6);
+      dummy.scale.set(1, 1, 1);
+      dummy.updateMatrix();
+      casingMesh.setMatrixAt(i, dummy.matrix);
+    }
+    if (n) casingMesh.instanceMatrix.needsUpdate = true;
+  }
+
   api.frame = game => {
     const now = performance.now();
     const dt = Math.min(0.05, (now - api.then) / 1000);
@@ -1606,6 +1851,7 @@ export function createView(canvas) {
     syncDrops(game);
     syncLights(game);
     syncDust();
+    tickCasings(dt);
     updateCamera(game);
     // boss entrance ring once
     if ((game.bossFlash || 0) > 1.05 && api._bossSeen < 1) {
