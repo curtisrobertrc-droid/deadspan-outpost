@@ -11,7 +11,7 @@ const haptic = (...a) => SIM ? 0 : _haptic(...a);
 const W = 400, COLS = 5, ROWS = 3, MAXLV = 12;
 const BGW = 540, BGH = 960, BG_EDGE = 0.652;
 const ZIMG = { walker: ['zombie1', 'zombie2'], runner: ['runner'], brute: ['brute'], spitter: ['spitter'], boss: ['boss'], crawler: ['zombie1'], bloater: ['brute'], leaper: ['runner'], shield: ['brute'], screamer: ['spitter'] };
-const TIMG = [null, 't_gun', 'turret', 't_mg', 't_mg', 't_rocket', 't_tesla', 't_tesla', 't_rocket'];
+const TIMG = [null, 't_gun', 'turret', 't_mg', 't_mg', 't_rocket', 't_tesla', 't_tesla', 't_rocket', 't_flamer', 't_frost', 't_mortar', 't_apex'];
 function rr(c, x, y, w, h, r) { c.beginPath(); if (c.roundRect) c.roundRect(x, y, w, h, r); else c.rect(x, y, w, h); }
 function shade(hex) { const n = parseInt(hex.slice(1).padEnd(6, hex.slice(1)), 16); const f = v => Math.round(v * 0.45); return `rgb(${f(n >> 16 & 255)},${f(n >> 8 & 255)},${f(n & 255)})`; }
 const rnd = (a, b) => a + Math.random() * (b - a);
@@ -152,7 +152,7 @@ export class Game {
   }
   start(N, up) {
     const sc = this.fairScale(N, up); this.setupNight(N, up, {}, sc); this.state = 'play'; this.last = performance.now();
-    if (!SIM) { this.intro = 1.5; this.bossFlash = 0; this.bossHold = 0; this.finale = 0; }
+    if (!SIM) { this.intro = 1.5; this.bossFlash = 0; this.bossHold = 0; this.bossCard = 0; this.finale = 0; }
   }
   /* Never-impossible check: a handicapped bot (slow, misses drops, -30% damage) plays the night silently.
      Each loss eases the wave it died on (and a little after) until it survives twice in a row. Cached per night + upgrades. */
@@ -250,7 +250,7 @@ export class Game {
     const body = { t: s.t, x: rnd(40 + z.r, 360 - z.r), y: -30, hp: s.hp * z.hp, max: s.hp * z.hp, sp, r: z.r, dmg: Math.round(z.dmg * (1 + this.N * 0.06)), atk: 0, flash: 0, wob: Math.random() * 6, slowT: 0, air: 0, guard: 0 };
     body.leapT = s.t === 'leaper' ? 0.45 + (body.wob % 1) * 0.8 : 0;
     if (s.t === 'boss' && this.N >= 9) body.variant = 'titan';
-    if (s.t === 'boss' && !SIM) { this.bossHold = 0.55; this.bossFlash = 1.2; }
+    if (s.t === 'boss' && !SIM) { this.bossHold = 0.55; this.bossFlash = 1.2; this.bossCard = 1.2; }
     this.zs.push(body);
   }
 
@@ -380,6 +380,7 @@ export class Game {
     if (!SIM) {
       if (this.intro > 0) this.intro = Math.max(0, this.intro - real);
       if (this.bossFlash > 0) this.bossFlash = Math.max(0, this.bossFlash - real * 0.65);
+      if (this.bossCard > 0) this.bossCard = Math.max(0, this.bossCard - real);
       let slow = 1;
       if (this.bossHold > 0) { this.bossHold = Math.max(0, this.bossHold - real); slow = 0.46; }
       if (this.finale > 0) { this.finale = Math.max(0, this.finale - real); slow = 0.3; }
@@ -692,7 +693,77 @@ export class Game {
   // cosmetics (visual only)
   tracerCol(def) { const t = this.cos && this.cos.tracer; return !t ? def : t === 'rainbow' ? `hsl(${(this.t * 240) % 360 | 0},100%,65%)` : t; }
   killCol(i) { const k = this.cos && this.cos.kill; return k ? k[(Math.random() * k.length) | 0] : i ? '#9b1c1c' : '#6fbf4f'; }
+  tierMips(canvas) {
+    const mips = [canvas];
+    while (mips[mips.length - 1].height > 24) {
+      const src = mips[mips.length - 1];
+      const c = document.createElement('canvas');
+      c.height = Math.max(1, Math.round(src.height / 2));
+      c.width = Math.max(1, Math.round(c.height * src.width / src.height));
+      const x = c.getContext('2d'); x.imageSmoothingQuality = 'high';
+      x.drawImage(src, 0, 0, c.width, c.height);
+      mips.push(c);
+    }
+    const white = mips.map(src => {
+      const c = document.createElement('canvas'); c.width = src.width; c.height = src.height;
+      const x = c.getContext('2d');
+      x.drawImage(src, 0, 0); x.globalCompositeOperation = 'source-in'; x.fillStyle = '#fff'; x.fillRect(0, 0, c.width, c.height);
+      return c;
+    });
+    return { aspect: canvas.width / canvas.height, mips, white };
+  }
+  stamp(ctx, entry, cx, cy, h) {
+    const im = entry.mips[0];
+    const w = h * entry.aspect;
+    ctx.drawImage(im, cx - w / 2, cy - h / 2, w, h);
+  }
+  // Tiers 9–12 have no source painting. They are built from the painted guns so the shading stays.
+  ensureTierArt() {
+    if (this._tierArt || !IMG.t_mg || !IMG.t_rocket || !IMG.t_tesla || !IMG.turret || !IMG.t_gun) return;
+    const paint = (draw, tint, amt) => {
+      const src = document.createElement('canvas'); src.width = 200; src.height = 240;
+      const x = src.getContext('2d');
+      x.imageSmoothingQuality = 'high';
+      draw(x);
+      const out = document.createElement('canvas'); out.width = src.width; out.height = src.height;
+      const o = out.getContext('2d');
+      o.drawImage(src, 0, 0);
+      o.globalCompositeOperation = 'color';
+      o.globalAlpha = amt;
+      o.fillStyle = tint;
+      o.fillRect(0, 0, out.width, out.height);
+      o.globalCompositeOperation = 'destination-in';
+      o.globalAlpha = 1;
+      o.drawImage(src, 0, 0);
+      o.globalCompositeOperation = 'source-atop';
+      o.globalAlpha = 0.55;
+      const g = o.createRadialGradient(100, 78, 4, 100, 78, 70);
+      g.addColorStop(0, '#fff6d8'); g.addColorStop(0.45, tint); g.addColorStop(1, 'rgba(0,0,0,0)');
+      o.fillStyle = g; o.beginPath(); o.arc(100, 78, 70, 0, 7); o.fill();
+      return out;
+    };
+    const put = (name, canvas) => { IMG[name] = this.tierMips(canvas); };
+    put('t_flamer', paint(x => {
+      this.stamp(x, IMG.t_mg, 100, 132, 210);
+      this.stamp(x, IMG.t_gun, 100, 78, 120);
+    }, '#ff6a1a', 0.72));
+    put('t_frost', paint(x => {
+      this.stamp(x, IMG.turret, 100, 150, 168);
+      this.stamp(x, IMG.t_tesla, 100, 108, 150);
+    }, '#7ee0ff', 0.7));
+    put('t_mortar', paint(x => {
+      this.stamp(x, IMG.t_rocket, 100, 148, 188);
+      this.stamp(x, IMG.t_gun, 100, 86, 150);
+    }, '#facc15', 0.42));
+    put('t_apex', paint(x => {
+      this.stamp(x, IMG.t_mg, 100, 150, 200);
+      this.stamp(x, IMG.t_rocket, 100, 96, 132);
+      this.stamp(x, IMG.t_tesla, 100, 118, 92);
+    }, '#ffe38a', 0.5));
+    this._tierArt = 1;
+  }
   drawTurret(c, x, y, s, alpha = 1) {
+    this.ensureTierArt();
     const T = TIERS[s.lv]; const sc = s.born > 0 ? 1 + s.born * 1.2 : 1; const n = this.tkey ? this.tkey(TIMG[s.lv]) : TIMG[s.lv];
     if (!IMG[n]) return this.drawTurretOld(c, x, y, s, alpha);
     const R = (19 + Math.min(s.lv, 8) * 0.7) * sc;
@@ -988,12 +1059,18 @@ export class Game {
       c.beginPath(); c.arc(f.x + (f.tx - f.x) * e, f.y + (f.ty - f.y) * e, 3.5, 0, 7); c.fill();
     }
     c.globalAlpha = 1;
-    if (bz > 0.15) {
-      c.globalAlpha = Math.min(1, bz);
-      c.font = '900 46px Russo One, system-ui, sans-serif'; c.textAlign = 'center'; c.textBaseline = 'middle';
-      c.lineWidth = 8; c.strokeStyle = '#1a0c08'; c.strokeText('BOSS', W / 2, (this.wallY || 300) * 0.48);
-      c.fillStyle = '#ffb347'; c.fillText('BOSS', W / 2, (this.wallY || 300) * 0.48);
+    const card = this.bossCard || 0;
+    if (card > 0.02) {
+      const age = 1.2 - card;
+      const a = age < 0.4 ? 1 : Math.max(0, 1 - (age - 0.4) / 0.8);
+      // Screen space, above the horde. The zoom must not drag this onto the boss.
+      c.setTransform(this.bs, 0, 0, this.bs, 0, 0);
+      c.globalAlpha = a;
+      c.font = '900 26px Russo One, system-ui, sans-serif'; c.textAlign = 'center'; c.textBaseline = 'middle';
+      c.lineWidth = 6; c.strokeStyle = '#1a0c08'; c.strokeText('BOSS', W / 2, 118);
+      c.fillStyle = '#ffb347'; c.fillText('BOSS', W / 2, 118);
       c.globalAlpha = 1;
+      this.base();
     }
     const vig = c.createRadialGradient(W / 2, H * 0.42, H * 0.22, W / 2, H * 0.48, H * 0.72);
     vig.addColorStop(0, 'rgba(0,0,0,0)'); vig.addColorStop(1, 'rgba(6,4,10,0.45)');
