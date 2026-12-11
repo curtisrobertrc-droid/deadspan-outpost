@@ -18,7 +18,7 @@ canvas{display:block;touch-action:none}
 .lvl{font-size:22px;font-weight:800;display:flex;flex-direction:column;align-items:center}
 .lvl small{font-size:13px;color:#ffb347;font-weight:700;margin-top:4px}
 button{font:inherit;font-weight:800;color:#fff;border:0;border-radius:14px;padding:12px 16px;background:#2d2a3e;box-shadow:0 4px 0 #0008;cursor:pointer;position:relative}
-button:active{transform:translateY(2px);box-shadow:0 2px 0 #0008}
+button:active{transform:translateY(2px) scale(0.97);box-shadow:0 2px 0 #0008}
 button:disabled{opacity:.45}
 button.big{font-size:26px;padding:16px 46px;background:linear-gradient(#7ec850,#4e9a2b);box-shadow:0 6px 0 #2c5d16;animation:pulse 1.4s infinite}
 button.ad{background:linear-gradient(#ffb347,#f0801a);box-shadow:0 4px 0 #8a4300;width:100%}
@@ -88,7 +88,7 @@ html,body{background:#0d2a44}
 .lvlpill{padding:4px 14px}
 button{border:3px solid #0a0f18;border-radius:16px;text-shadow:0 2px 0 rgba(0,0,0,.55);letter-spacing:.3px;
   background:linear-gradient(#4a5a80 0%,#33405f 50%,#26304a 51%,#2c3756 100%);box-shadow:inset 0 3px 0 rgba(255,255,255,.28),inset 0 -3px 0 rgba(0,0,0,.25),0 5px 0 #0a0f18}
-button:active{transform:translateY(3px);box-shadow:inset 0 3px 0 rgba(255,255,255,.28),0 2px 0 #0a0f18}
+button:active{transform:translateY(3px) scale(0.97);box-shadow:inset 0 3px 0 rgba(255,255,255,.28),0 2px 0 #0a0f18}
 button.big{font-size:30px;padding:14px 52px;border-radius:20px;background:linear-gradient(#b4f26b 0%,#6fcf2e 48%,#4fae17 52%,#5fbf22 100%);box-shadow:inset 0 4px 0 rgba(255,255,255,.55),inset 0 -4px 0 rgba(0,0,0,.2),0 7px 0 #0a0f18,0 10px 20px rgba(0,0,0,.45);-webkit-text-stroke:1.5px #1d4d07;paint-order:stroke fill}
 button.ad{background:linear-gradient(#ffd36b 0%,#ffa526 48%,#f08a00 52%,#ff9f1a 100%);color:#fff}
 button.buy{background:linear-gradient(#6fb6ff 0%,#2f80ed 48%,#1d66d0 52%,#2a74e0 100%)}
@@ -117,8 +117,9 @@ h1.win{color:#9cf05a}h1.lose{color:#ff6b5a}
 /* Wide viewports (desktop, Y8, landscape): painted side bars instead of a flat field. Portrait phones skip the blur. */
 @media (min-aspect-ratio: 3/4) {
   #wrap::before{content:'';position:absolute;inset:-8%;background:
-    radial-gradient(ellipse at 50% 42%, #1c140e 0%, #07080c 68%);
-    pointer-events:none}
+    linear-gradient(90deg,rgba(6,8,14,.45),transparent 16%,transparent 84%,rgba(6,8,14,.45)),
+    url(assets/img/bg.webp) center/cover;
+    filter:blur(16px) brightness(.38) saturate(1.15);transform:scale(1.06);pointer-events:none}
   #wrap canvas{position:relative;box-shadow:0 0 0 1px rgba(255,214,140,.16),0 18px 48px rgba(0,0,0,.55)}
 }
 #pauseOv{position:absolute;inset:0;z-index:50;display:none;align-items:center;justify-content:center;background:rgba(8,12,24,.6);font:900 44px system-ui,sans-serif;color:#fff;text-align:center;text-shadow:0 4px 0 #0a0f18}

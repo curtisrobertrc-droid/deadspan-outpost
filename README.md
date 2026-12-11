@@ -32,8 +32,8 @@ The root `index.html` is the GitHub Pages / Telegram / itch.io / Kongregate buil
 ## Dev
 - `?bot=1` self-play bot (auto deploy, merge, pick perks), used for balancing, screenshots and clips. `?devads=1` previews ad buttons with a fake ad.
 - Balance (phone-size viewport, bot that buys upgrades with its coins, up to 10 tries per night): a fast bot clears nights 1–17 at the first attempt, needs 6 tries on boss night 18 and stalls at boss night 21. A slower, human-paced bot (1.5 s reactions, ignores supply drops) starts losing wall around night 12, needs retries on nights 15–16 and stalls at boss night 18.
-- Shared shell with Deadspan: `platform.js`, `ads.js`, `payments.js`, `audio.js`. The battlefield is a three.js scene (`js/view3d.js`). The street, wall and turrets are original geometry; the zombies are CC0 rigs from Quaternius (see `CREDITS.md`). Combat still runs on the same board and the same wave math. If WebGL is missing, the canvas 2D renderer remains. Sound, including the layered music, is synthesised. No trackers and no new ad calls.
-- Graphics defaults to auto (high on desktop, medium on phones, low on very small devices) and steps down if play stays under 50fps. Settings can lock auto, high, medium or low. `?q=low|medium|high` locks it for a session.
+- Shared shell with Deadspan: `platform.js`, `ads.js`, `payments.js`, `audio.js`. The battlefield is the painted 2D canvas. Sound, including the layered music, is synthesised. No trackers and no new ad calls.
+- Graphics defaults to auto (high on desktop, medium on phones, low on very small devices) and steps down if play stays under 50fps. Settings can lock auto, high, medium or low. `?q=low|medium|high` locks it for a session. It only changes how many lights, particles and parallax layers are drawn.
 - Run locally: `python3 -m http.server 8000`
 
 ## Why it is 3D

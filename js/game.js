@@ -3,7 +3,6 @@ import { AUTOPLAY } from './config.js';
 import { IMG, BG, pick } from './assets.js?v7';
 import { haptic as _haptic } from './platform.js?v4';
 import { SFX as _SFX } from './audio.js?v4';
-import { createView } from './view3d.js?v2';
 /* fairness check: the night is fast-forwarded silently once before play (SIM), see fairScale() */
 let SIM = false;
 const SFX = new Proxy(_SFX, { get: (t, k) => SIM ? () => {} : t[k] });
@@ -82,8 +81,8 @@ function zsprite(t) {
 export class Game {
   constructor(canvas, hooks) {
     this.cv = canvas; this.hooks = hooks; this.tiers = TIERS;
-    try { this.view = createView(canvas); } catch (e) { console.warn('3d init failed', e); this.view = null; }
-    this.ctx = this.view ? null : canvas.getContext('2d', { alpha: false });
+    this.view = null;
+    this.ctx = canvas.getContext('2d', { alpha: false });
     for (const t in ZT) SPR[t] = zsprite(t);
     SPR.shadow = mk(64, 24, x => { const g = x.createRadialGradient(32, 32, 2, 32, 32, 32); g.addColorStop(0, 'rgba(0,0,0,.55)'); g.addColorStop(1, 'rgba(0,0,0,0)'); x.fillStyle = g; x.scale(1, 24 / 64); x.beginPath(); x.arc(32, 32, 32, 0, 7); x.fill(); }, 1);
     this.ghosts = []; this.shx = this.shy = 0; this.fps = 60; this.frames = 0; this.fpsT0 = performance.now();
@@ -92,6 +91,9 @@ export class Game {
     // 2 full, 1 reduced (no shake), 0 minimal. Visual only — never touches damage, spawns or costs.
     this.fxLevel = 2; this.vseed = 0x9e3779b9; this.veil = 0; this.veilCol = '120,16,16'; this.wasClear = true; this.fog = null;
     this.intro = 0; this.bossFlash = 0; this.bossHold = 0; this.finale = 0; this._sc = [];
+    this.blood = []; this.casings = []; this.fly = []; this._lights = []; this.zoom = 1; this._lowS = 0;
+    this.gfx = 'high'; this.gfxPref = 'auto'; this.onQuality = null;
+    this.setQuality(new URLSearchParams(location.search).get('q') || 'auto');
     this.motes = Array.from({ length: 16 }, (_, i) => ({ x: (i * 47 + 13) % W, y: (i * 83 + 20) % 520, s: 0.8 + (i % 5) * 0.35, p: i * 0.7, v: 8 + (i % 4) * 3 }));
     this.embers = [{ x: 62, yf: 0.55, r: 26 }, { x: 338, yf: 0.62, r: 20 }, { x: 108, yf: 0.78, r: 14 }, { x: 300, yf: 0.84, r: 16 }];
     this.resize();
@@ -111,8 +113,7 @@ export class Game {
     const scale = Math.min(vw / W, vh / this.H);
     const cssW = Math.max(1, Math.floor(W * scale));
     const cssH = Math.max(1, Math.floor(this.H * scale));
-    this.wallY = this.H - 330; this.gridY = this.wallY + 50; this.bg = null;
-    if (this.view) { this.view.resize(cssW, cssH); return; }
+    this.wallY = this.H - 330; this.gridY = this.wallY + 50; this.bg = null; this.plate = null;
     this.cv.style.width = cssW + 'px'; this.cv.style.height = cssH + 'px';
     this.cv.width = Math.max(1, Math.round(cssW * this.dpr)); this.cv.height = Math.max(1, Math.round(cssH * this.dpr));
     this.bs = this.cv.width / W;
@@ -121,19 +122,17 @@ export class Game {
   slotAt(x, y) { for (let i = 0; i < COLS * ROWS; i++) { const p = this.slotPos(i); if (Math.abs(x - p.x) < 34 && Math.abs(y - p.y) < 32) return i; } return -1; }
   bindInput() {
     const pt = e => {
-      if (this.view) return this.view.pick(e, this);
       const r = this.cv.getBoundingClientRect();
       return { x: (e.clientX - r.left) / r.width * W, y: (e.clientY - r.top) / r.height * this.H, slot: -1, dropIndex: -1 };
     };
     this.cv.addEventListener('pointerdown', e => {
       if (this.state !== 'play') return; const p = pt(e);
-      if (p.dropIndex >= 0 && this.drops[p.dropIndex] && !this.drops[p.dropIndex].dead) { this.collectDrop(this.drops[p.dropIndex]); return; }
-      if (!this.view) for (const d of this.drops) if (!d.dead && Math.hypot(d.x - p.x, d.y - p.y) < 34) { this.collectDrop(d); return; }
-      const i = p.slot >= 0 ? p.slot : this.slotAt(p.x, p.y);
+      for (const d of this.drops) if (!d.dead && Math.hypot(d.x - p.x, d.y - p.y) < 34) { this.collectDrop(d); return; }
+      const i = this.slotAt(p.x, p.y);
       if (i >= 0 && this.slots[i]) { this.drag = { from: i, x: p.x, y: p.y }; haptic('light'); this.cv.setPointerCapture && this.cv.setPointerCapture(e.pointerId); }
     });
     this.cv.addEventListener('pointermove', e => { if (!this.drag) return; const p = pt(e); this.drag.x = p.x; this.drag.y = p.y; });
-    const up = e => { if (!this.drag) return; const p = pt(e); const to = p.slot >= 0 ? p.slot : this.slotAt(p.x, p.y); this.dropTurret(this.drag.from, to); this.drag = null; };
+    const up = e => { if (!this.drag) return; const p = pt(e); const to = this.slotAt(p.x, p.y); this.dropTurret(this.drag.from, to); this.drag = null; };
     this.cv.addEventListener('pointerup', up); this.cv.addEventListener('pointercancel', () => this.drag = null);
   }
 
@@ -311,7 +310,8 @@ export class Game {
     if (slow) z.slowT = Math.max(z.slowT || 0, 1.3);
     z.hp -= d;
     const fx = this.fxLevel ?? 2;
-    if (fx > 0) z.flash = crit ? 0.12 : 0.09;
+    if (fx > 0) z.flash = crit ? 0.16 : 0.11;
+    if (!SIM && fx > 0) z.kb = Math.min(16, (z.kb || 0) + (z.t === 'boss' ? 3 : crit ? 9 : 6));
     if (!SIM && fx >= 1 && (crit || ((z.numT || 0) <= 0 && this.pops.length < 16))) {
       const n = Math.max(1, Math.round(d));
       this.pop(z.x + (SIM ? 0 : this.vr(-6, 6)), z.y - z.r - 4, crit ? 'CRIT ' + n : String(n), crit ? '#ffd0a8' : '#fff6e8', crit ? 18 : 13, crit ? 0.7 : 0.5);
@@ -341,6 +341,8 @@ export class Game {
       for (const o of this.zs) if (o !== z && !o.dead) left++;
       if (!left) { this.finale = 0.8; this.finaleX = z.x; this.finaleY = z.y; }
     }
+    if (!SIM && (this.fxLevel ?? 2) > 0 && this.blood.length < 16) this.blood.push({ x: z.x, y: z.y + z.r * 0.45, r: z.r * (z.t === 'boss' ? 1.7 : 1.05), t: 0, life: 2.8 });
+    if (!SIM && (this.fxLevel ?? 2) > 0 && this.fly.length < 24) this.fly.push({ x: z.x, y: z.y, tx: 348, ty: 28, t: 0, life: 0.48, col: z.t === 'boss' || z.t === 'brute' ? '#facc15' : '#e7e2d4' });
     if (z.t === 'boss' || z.t === 'brute' || z.t === 'bloater') { this.addShake(z.t === 'boss' ? 14 : 6, z.x); this.punch(z.t === 'boss' ? 0.11 : 0.07); SFX.boom(); haptic('heavy'); this.pop(z.x, z.y - 20, '+' + s, '#facc15', 22); }
     else { this.addShake(1.6, z.x); this.punch(0.04); SFX.kill(); }
     if (this.combo % 10 === 0) { this.pop(200, this.wallY - 40, `COMBO ×${this.comboMult().toFixed(1)}`, '#facc15', 24); haptic('light'); }
@@ -366,6 +368,10 @@ export class Game {
     this.pops = this.pops.filter(p => p.t < (p.life || 0.85));
     for (const f of this.fx) f.t += dt; this.fx = this.fx.filter(f => f.t < f.life);
     for (const g of this.ghosts) g.t += dt; if (this.ghosts.length) this.ghosts = this.ghosts.filter(g => g.t < GHOST_T);
+    for (const b of this.blood) b.t += dt; this.blood = this.blood.filter(b => b.t < b.life);
+    for (const f of this.fly) f.t += dt; this.fly = this.fly.filter(f => f.t < f.life);
+    for (const s of this.casings) { s.t += dt; s.vy += 520 * dt; s.x += s.vx * dt; s.y += s.vy * dt; if (s.y > s.fy) { s.y = s.fy; s.vy *= -0.35; s.vx *= 0.6; } }
+    this.casings = this.casings.filter(s => s.t < s.life);
     this.shake *= Math.pow(0.02, dt);
     this.kickX *= Math.pow(0.04, dt);
   }
@@ -390,7 +396,10 @@ export class Game {
 
     // waves
     const boardClear = !this.spawnQ.length && !this.zs.length;
-    if (boardClear && !this.wasClear && this.wave > 0 && this.wave < this.info.waves && !SIM && this.hooks.onClear) this.hooks.onClear(this.wave);
+    if (boardClear && !this.wasClear && this.wave > 0 && this.wave < this.info.waves && !SIM) {
+      this.veil = Math.max(this.veil || 0, 0.42); this.veilCol = '255,236,190';
+      if (this.hooks.onClear) this.hooks.onClear(this.wave);
+    }
     this.wasClear = boardClear;
     if (boardClear) {
       // Between waves (not before the first, not after the last — that break is the result screen).
@@ -435,6 +444,7 @@ export class Game {
       if (z.slowT > 0) z.slowT -= dt;
       if (z.guard > 0) z.guard -= dt;
       if (z.air > 0) z.air -= dt;
+      if (z.kb > 0) z.kb = Math.max(0, z.kb - dt * 34);
       z.aura = 0;
       if (z.t !== 'screamer') for (let i = 0; i < this._sc.length; i++) {
         const s = this._sc[i]; const dx = z.x - s.x, dy = z.y - s.y;
@@ -452,7 +462,7 @@ export class Game {
         if (z.atk <= 0) {
           z.atk = z.t === 'spitter' ? 2.2 : 1;
           if (z.t === 'spitter') this.blobs.push({ x: z.x, y: z.y, sy: z.y, tx: z.x, ty: wy, t: 0, dmg: z.dmg });
-          else this.hitWall(z.dmg, z.x);
+          else this.hitWall(z.dmg, z.x, z.t);
           if (this.over) return;
         }
       }
@@ -520,9 +530,9 @@ export class Game {
     this.shots = this.shots.filter(b => !b.dead);
     this.zs = this.zs.filter(z => !z.dead);
   }
-  hitWall(d, x) {
-    this.wall -= d; this.addShake(1.4 + d * 0.9, x); this.punch(d >= 4 ? 0.05 : 0.028); SFX.bite(); haptic(d >= 4 ? 'heavy' : 'rigid');
-    this.burst(x, this.wallY, '#a8a29e', 6, 120); this.spark(x, this.wallY, '#e7d3b0', 4, 90, 360);
+  hitWall(d, x, who) {
+    this.wall -= d; this.addShake(1.4 + d * 0.9 + (who === 'brute' ? 5 : who === 'boss' ? 8 : 0), x); this.punch(d >= 4 ? 0.05 : 0.028); SFX.bite(); haptic(d >= 4 ? 'heavy' : 'rigid');
+    this.burst(x, this.wallY, '#a8a29e', who === 'brute' || who === 'boss' ? 14 : 6, 120); this.spark(x, this.wallY - 6, '#e7d3b0', who === 'brute' ? 10 : 4, 110, 360);
     this.pop(x, this.wallY - 14, '-' + d, '#ff4d4d', 16 + d);
     if ((this.fxLevel ?? 2) > 0) { this.veil = Math.min(0.4, (this.veil || 0) + 0.1 + d * 0.035); this.veilCol = '140,24,18'; }
     if (this.wall <= 0) { this.wall = 0; this.lose(); }
@@ -550,50 +560,134 @@ export class Game {
     if (this.scrap >= this.deployCost() && this.empty().length) this.deploy();
   }
 
-  // ---------- render (v2: sprite art, falls back to procedural shapes) ----------
+  autoGfx() {
+    const q = new URLSearchParams(location.search).get('q');
+    if (q === 'low' || q === 'medium' || q === 'high') return q;
+    const mem = navigator.deviceMemory || 8;
+    let phone = false;
+    try { phone = matchMedia('(pointer: coarse)').matches; } catch (e) {}
+    if (mem <= 2) return 'low';
+    if (phone) return 'medium';
+    return 'high';
+  }
+  setQuality(mode) {
+    const q = mode || 'auto';
+    this.gfxPref = q;
+    this.gfxLock = q === 'low' || q === 'medium' || q === 'high';
+    this.gfx = this.gfxLock ? q : this.autoGfx();
+  }
+  gfxCap() {
+    const g = this.gfx || 'high';
+    if (g === 'low') return { lights: 2, embers: 6, ash: 0, casings: 0, blood: 4, rim: 0, layers: 1, haze: 0 };
+    if (g === 'medium') return { lights: 5, embers: 16, ash: 12, casings: 10, blood: 8, rim: 1, layers: 3, haze: 1 };
+    return { lights: 8, embers: 26, ash: 20, casings: 16, blood: 12, rim: 1, layers: 3, haze: 1 };
+  }
+  noteFps() {
+    if (this.gfxLock || this.gfx === 'low') return;
+    if (this.state !== 'play' || (this.intro || 0) > 0) { this._lowS = 0; return; }
+    if (this.fps < 22) return;
+    if (this.fps < 50) this._lowS = (this._lowS || 0) + 1; else this._lowS = 0;
+    if (this._lowS >= 4) {
+      const next = this.gfx === 'high' ? 'medium' : 'low';
+      this.gfx = next; this._lowS = 0;
+      if (this.onQuality) this.onQuality(next);
+    }
+  }
+
+  // ---------- render (painted plate, premium 2D pass) ----------
   spr(name, fb, X, Y, h, rot = 0, sq = 0, flash = 0, alpha = 1, pivot = 1) {
     const c = this.ctx, e = IMG[name], b = this.bs; let img, w;
     if (e) { img = pick(e, h * b); w = h * e.aspect; } else if (fb) { img = fb; w = h * fb.width / fb.height; } else return 0;
     const co = Math.cos(rot), si = Math.sin(rot), sx = 1 + sq, sy = 1 - sq;
-    c.setTransform(b * co * sx, b * si * sx, -b * si * sy, b * co * sy, b * (X + this.shx), b * (Y + this.shy));
+    const zf = this.zoom || 1, cx = this.zoomX ?? 200, cy = this.zoomY ?? (this.wallY || 400) * 0.42;
+    c.setTransform(b * co * sx * zf, b * si * sx * zf, -b * si * sy * zf, b * co * sy * zf, b * (zf * (X + this.shx) + cx * (1 - zf)), b * (zf * (Y + this.shy) + cy * (1 - zf)));
     if (alpha < 1) c.globalAlpha = alpha;
     c.drawImage(img, -w / 2, -h * pivot, w, h);
     if (flash > 0) { c.globalAlpha = Math.min(1, flash * 14) * 0.9 * alpha; c.drawImage(e && e.white ? pick(e, h * b, true) : img, -w / 2, -h * pivot, w, h); }
     c.globalAlpha = 1; this.base(); return w;
   }
-  base() { const b = this.bs; this.ctx.setTransform(b, 0, 0, b, b * this.shx, b * this.shy); }
-  drawBg(c) {
-    const H = this.H, b = this.bs;
-    if (!this.bg || this.bgHas !== !!BG) {
-      this.bgHas = !!BG;
-      const cv = document.createElement('canvas'); cv.width = this.cv.width; cv.height = this.cv.height; const x = cv.getContext('2d'); x.scale(b, b);
-      if (BG) {
-        // line the compound edge in the art (65% down) up with the wall
-        const anchor = this.wallY + 16; let sc = W / BGW, y0 = anchor - BG_EDGE * BGH * sc;
-        if (y0 > 0) { sc = anchor / (BG_EDGE * BGH); y0 = 0; }
-        x.fillStyle = '#52545b'; x.fillRect(0, 0, W, H);
-        x.drawImage(BG, (W - BGW * sc) / 2, y0, BGW * sc, BGH * sc);
-        const f = x.createLinearGradient(0, 0, 0, 140); f.addColorStop(0, 'rgba(10,8,14,.75)'); f.addColorStop(1, 'rgba(10,8,14,0)'); x.fillStyle = f; x.fillRect(0, 0, W, 140);
-      } else {
-        const g = x.createLinearGradient(0, 0, 0, H); g.addColorStop(0, '#221a14'); g.addColorStop(0.6, '#3a2c20'); g.addColorStop(1, '#1d1822'); x.fillStyle = g; x.fillRect(0, 0, W, H);
-        x.fillStyle = '#4a4c55'; x.fillRect(0, this.wallY, W, H - this.wallY);
+  base() {
+    const b = this.bs, z = this.zoom || 1;
+    const cx = this.zoomX ?? 200, cy = this.zoomY ?? (this.wallY || 400) * 0.42;
+    this.ctx.setTransform(b * z, 0, 0, b * z, b * (this.shx + cx * (1 - z)), b * (this.shy + cy * (1 - z)));
+  }
+  lightDot() {
+    if (this._ldot) return this._ldot;
+    const cv = document.createElement('canvas'); cv.width = cv.height = 128; const x = cv.getContext('2d');
+    const r = x.createRadialGradient(64, 64, 0, 64, 64, 64);
+    r.addColorStop(0, 'rgba(255,236,196,0.95)'); r.addColorStop(0.28, 'rgba(255,150,48,0.45)'); r.addColorStop(1, 'rgba(255,80,0,0)');
+    x.fillStyle = r; x.fillRect(0, 0, 128, 128); return (this._ldot = cv);
+  }
+  fadeCut(img, y0, y1, fadeTop, fadeBot) {
+    const cv = document.createElement('canvas');
+    const sh = Math.max(2, Math.round(y1 - y0));
+    cv.width = img.width; cv.height = sh;
+    const x = cv.getContext('2d');
+    x.drawImage(img, 0, y0, img.width, y1 - y0, 0, 0, img.width, sh);
+    x.globalCompositeOperation = 'destination-in';
+    const g = x.createLinearGradient(0, 0, 0, sh);
+    g.addColorStop(0, fadeTop ? 'rgba(0,0,0,0)' : 'rgba(0,0,0,1)');
+    g.addColorStop(fadeTop || 0.001, 'rgba(0,0,0,1)');
+    g.addColorStop(1 - (fadeBot || 0.001), 'rgba(0,0,0,1)');
+    g.addColorStop(1, fadeBot ? 'rgba(0,0,0,0)' : 'rgba(0,0,0,1)');
+    x.fillStyle = g; x.fillRect(0, 0, cv.width, sh);
+    return cv;
+  }
+  ensurePlate() {
+    if (!BG || (this.plate && this.plate.w === this.cv.width)) return;
+    const anchor = this.wallY + 16;
+    let sc = W / BGW, y0 = anchor - BG_EDGE * BGH * sc;
+    if (y0 > 0) { sc = anchor / (BG_EDGE * BGH); y0 = 0; }
+    const edge = Math.round(BG_EDGE * BGH);
+    this.plate = {
+      w: this.cv.width, sc, y0, x0: (W - BGW * sc) / 2, drawW: BGW * sc, drawH: BGH * sc,
+      sky: this.fadeCut(BG, 0, 340, 0, 0.22),
+      mid: this.fadeCut(BG, 250, 560, 0.16, 0.14),
+      street: this.fadeCut(BG, 470, edge + 12, 0.12, 0),
+      yard: this.fadeCut(BG, edge - 6, BGH, 0.04, 0),
+      skyY: 0, midY: 250, streetY: 470, yardY: edge - 6,
+    };
+  }
+  drawPads(c) {
+    for (let i = 0; i < COLS * ROWS; i++) {
+      const c2 = i % COLS, r = Math.floor(i / COLS); const sx = 52 + c2 * 74, sy = this.gridY + r * 66;
+      c.fillStyle = 'rgba(10,12,18,.55)'; rr(c, sx - 33, sy - 27, 66, 60, 13); c.fill();
+      const g = c.createLinearGradient(0, sy - 29, 0, sy + 29); g.addColorStop(0, 'rgba(120,130,150,.55)'); g.addColorStop(1, 'rgba(40,46,60,.65)');
+      c.fillStyle = g; rr(c, sx - 32, sy - 29, 64, 58, 12); c.fill(); c.strokeStyle = 'rgba(10,12,18,.9)'; c.lineWidth = 2.5; c.stroke();
+      c.strokeStyle = 'rgba(255,255,255,.18)'; c.lineWidth = 1.5; rr(c, sx - 29, sy - 26, 58, 20, 9); c.stroke();
+      if (!this.slots[i]) {
+        c.strokeStyle = 'rgba(250,204,21,.55)'; c.lineWidth = 2; c.beginPath();
+        c.moveTo(sx, sy - 8); c.lineTo(sx, sy + 8); c.moveTo(sx - 8, sy); c.lineTo(sx + 8, sy); c.stroke();
       }
-      // turret pads: chunky glossy plates
-      for (let i = 0; i < COLS * ROWS; i++) { const c2 = i % COLS, r = Math.floor(i / COLS); const sx = 52 + c2 * 74, sy = this.gridY + r * 66;
-        x.fillStyle = 'rgba(10,12,18,.55)'; rr(x, sx - 33, sy - 27, 66, 60, 13); x.fill();
-        const g = x.createLinearGradient(0, sy - 29, 0, sy + 29); g.addColorStop(0, 'rgba(120,130,150,.55)'); g.addColorStop(1, 'rgba(40,46,60,.65)');
-        x.fillStyle = g; rr(x, sx - 32, sy - 29, 64, 58, 12); x.fill(); x.strokeStyle = 'rgba(10,12,18,.9)'; x.lineWidth = 2.5; x.stroke();
-        x.strokeStyle = 'rgba(255,255,255,.18)'; x.lineWidth = 1.5; rr(x, sx - 29, sy - 26, 58, 20, 9); x.stroke();
-        x.fillStyle = 'rgba(8,10,16,.55)'; x.beginPath(); x.arc(sx - 22, sy - 18, 1.6, 0, 7); x.fill(); x.beginPath(); x.arc(sx + 22, sy - 18, 1.6, 0, 7); x.fill(); }
-      // Cool night over the street, warm practical light in the compound. Baked once.
-      const grade = x.createLinearGradient(0, 0, 0, this.wallY); grade.addColorStop(0, 'rgba(18,36,72,.22)'); grade.addColorStop(0.45, 'rgba(0,0,0,0)'); grade.addColorStop(1, 'rgba(90,36,8,.14)');
-      x.fillStyle = grade; x.fillRect(0, 0, W, this.wallY);
-      const warm = x.createLinearGradient(0, this.wallY, 0, H); warm.addColorStop(0, 'rgba(255,170,60,.07)'); warm.addColorStop(1, 'rgba(0,0,0,.28)');
-      x.fillStyle = warm; x.fillRect(0, this.wallY, W, H - this.wallY);
-      const v = x.createRadialGradient(W / 2, H * 0.45, H * 0.2, W / 2, H * 0.5, H * 0.78); v.addColorStop(0, 'rgba(0,0,0,0)'); v.addColorStop(1, 'rgba(6,4,10,.62)'); x.fillStyle = v; x.fillRect(0, 0, W, H);
-      this.bg = cv;
     }
-    c.setTransform(1, 0, 0, 1, b * this.shx, b * this.shy); c.drawImage(this.bg, 0, 0); this.base();
+  }
+  drawBg(c) {
+    const H = this.H;
+    const drift = Math.sin(this.t * 0.22) * 5;
+    const cap = this.gfxCap();
+    c.fillStyle = '#1a1614'; c.fillRect(-20, -20, W + 40, H + 40);
+    if (BG) {
+      this.ensurePlate();
+      const p = this.plate;
+      const band = (img, srcY, par) => {
+        if (!img) return;
+        const ox = (this.shx + drift) * par;
+        c.drawImage(img, p.x0 + ox, p.y0 + srcY * p.sc, p.drawW, img.height / img.width * p.drawW);
+      };
+      if (cap.layers < 2) {
+        c.drawImage(BG, p.x0, p.y0, p.drawW, p.drawH);
+      } else {
+        band(p.sky, p.skyY, 0.22);
+        band(p.mid, p.midY, 0.45);
+        band(p.street, p.streetY, 0.72);
+        band(p.yard, p.yardY, 0.08);
+      }
+      const f = c.createLinearGradient(0, 0, 0, 120); f.addColorStop(0, 'rgba(10,8,14,.72)'); f.addColorStop(1, 'rgba(10,8,14,0)'); c.fillStyle = f; c.fillRect(0, 0, W, 120);
+    } else {
+      const g = c.createLinearGradient(0, 0, 0, H); g.addColorStop(0, '#221a14'); g.addColorStop(0.6, '#3a2c20'); g.addColorStop(1, '#1d1822'); c.fillStyle = g; c.fillRect(0, 0, W, H);
+      c.fillStyle = '#4a4c55'; c.fillRect(0, this.wallY, W, H - this.wallY);
+    }
+    this.drawPads(c);
   }
   // cosmetics (visual only)
   tracerCol(def) { const t = this.cos && this.cos.tracer; return !t ? def : t === 'rainbow' ? `hsl(${(this.t * 240) % 360 | 0},100%,65%)` : t; }
@@ -608,10 +702,23 @@ export class Game {
     c.fillStyle = g; c.beginPath(); c.arc(x, y + 4, R, 0, 7); c.fill(); c.lineWidth = 2.5; c.strokeStyle = '#0a0f18'; c.stroke();
     if (s.lv >= 7) { c.globalCompositeOperation = 'lighter'; c.globalAlpha = alpha * (0.35 + Math.sin(this.t * 6) * 0.15); c.fillStyle = T.col; c.beginPath(); c.arc(x, y + 4, R * 1.25, 0, 7); c.fill(); c.globalCompositeOperation = 'source-over'; }
     c.globalAlpha = 1;
-    const kick = Math.max(0, s.kick), h = 62 * sc;
-    const ox = -Math.cos(s.ang) * kick * 5, oy = -Math.sin(s.ang) * kick * 5;
-    const idle = this.state === 'play' ? 0 : Math.sin(this.t * 0.7 + x * 0.02) * 0.05;
-    this.spr(n, null, x + ox, y + oy, h, s.ang + Math.PI / 2 + idle, kick * 0.12, 0, alpha, 0.62);
+    const kick = Math.max(0, s.kick), breath = 1 + Math.sin(this.t * 2.4 + x * 0.05) * 0.02;
+    const h = 62 * sc * breath;
+    const ox = -Math.cos(s.ang) * kick * 6, oy = -Math.sin(s.ang) * kick * 6;
+    const idle = Math.sin(this.t * 1.3 + x * 0.02) * 0.03;
+    this.spr(n, null, x + ox, y + oy, h, s.ang + Math.PI / 2 + idle, kick * 0.16, 0, alpha, 0.62);
+    if (s.born > 0.02 && (this.fxLevel ?? 2) > 0) {
+      const u = 1 - Math.min(1, s.born / 0.35);
+      c.save(); c.translate(x, y); c.rotate(-0.6 + u * 1.4); c.globalCompositeOperation = 'lighter'; c.globalAlpha = (1 - u) * 0.65 * alpha;
+      const g = c.createLinearGradient(-30, 0, 30, 0); g.addColorStop(0, 'rgba(255,255,255,0)'); g.addColorStop(0.5, '#fff6d0'); g.addColorStop(1, 'rgba(255,255,255,0)');
+      c.fillStyle = g; c.fillRect(-34, -8, 68, 16); c.restore(); c.globalAlpha = 1; c.globalCompositeOperation = 'source-over';
+    }
+    if (kick > 0.82 && !s._cased && (this.gfxCap().casings > 0) && this.casings.length < this.gfxCap().casings && (this.tiers[s.lv] && this.tiers[s.lv].kind !== 'tesla' && this.tiers[s.lv].kind !== 'laser' && this.tiers[s.lv].kind !== 'flame')) {
+      s._cased = true;
+      const a = s.ang + 1.4;
+      this.casings.push({ x: x + ox, y: y + oy, vx: Math.cos(a) * 90, vy: Math.sin(a) * 70 - 40, fy: y + 18, t: 0, life: 0.7 });
+    }
+    if (kick < 0.3) s._cased = false;
     if (kick > 0.35 && alpha > 0.5 && (this.fxLevel ?? 2) > 0) {
       const mx = x + ox + Math.cos(s.ang) * h * 0.62, my = y + oy + Math.sin(s.ang) * h * 0.62, fz = (16 + s.lv) * (0.7 + kick * 0.4);
       c.globalCompositeOperation = 'lighter';
@@ -647,6 +754,43 @@ export class Game {
     const g = x.createRadialGradient(128, 48, 8, 128, 48, 120); g.addColorStop(0, 'rgba(186,196,206,.22)'); g.addColorStop(1, 'rgba(186,196,206,0)');
     x.fillStyle = g; x.beginPath(); x.ellipse(128, 48, 120, 40, 0, 0, 7); x.fill(); this.fog = cv;
   }
+  gatherLights() {
+    const cap = this.gfxCap();
+    const L = [];
+    const flick = 0.82 + Math.sin(this.t * 11) * 0.12 + Math.sin(this.t * 23) * 0.06;
+    const fires = [[78, 0.58, 78], [328, 0.46, 64], [118, 0.74, 36], [292, 0.82, 28]];
+    for (let i = 0; i < fires.length && L.length < cap.lights; i++) L.push({ x: fires[i][0], y: this.wallY * fires[i][1], r: fires[i][2], k: 0.85 * flick, col: '#ff9a3c' });
+    const lamps = [[96, 0.3, 34], [304, 0.24, 30]];
+    for (const [x, yf, r] of lamps) if (L.length < cap.lights) L.push({ x, y: this.wallY * yf, r, k: 0.45, col: '#ffd7a0' });
+    if (this.slots && cap.lights > 3) {
+      for (let i = 0; i < this.slots.length && L.length < cap.lights; i++) {
+        const s = this.slots[i]; if (!s || s.kick < 0.4) continue;
+        const p = this.slotPos(i);
+        L.push({ x: p.x + Math.cos(s.ang) * 28, y: p.y + Math.sin(s.ang) * 28, r: 36 + s.lv * 2, k: s.kick * 0.7, col: (this.tiers[s.lv] && this.tiers[s.lv].col) || '#fff' });
+      }
+    }
+    return (this._lights = L);
+  }
+  drawLights(c) {
+    const wy = this.wallY;
+    c.fillStyle = 'rgba(8,12,24,0.28)'; c.fillRect(0, 0, W, wy);
+    c.globalCompositeOperation = 'lighter';
+    const dot = this.lightDot();
+    for (const L of this._lights) {
+      const s = L.r * 2.2 * (0.92 + L.k * 0.15);
+      c.globalAlpha = Math.min(0.85, 0.35 + L.k * 0.45);
+      c.drawImage(dot, L.x - s / 2, L.y - s / 2, s, s);
+    }
+    c.globalAlpha = 1; c.globalCompositeOperation = 'source-over';
+  }
+  litAt(x, y) {
+    let a = 0;
+    for (const L of this._lights) {
+      const d = Math.hypot(x - L.x, y - L.y);
+      if (d < L.r) a += (1 - d / L.r) * L.k;
+    }
+    return a > 1 ? 1 : a;
+  }
   drawAtmosphere(c) {
     const fx = this.fxLevel ?? 2; if (fx <= 0) return;
     const wy = this.wallY;
@@ -676,14 +820,50 @@ export class Game {
       }
       c.globalAlpha = 1;
     }
+    const cap = this.gfxCap();
+    if (!this.rise) this.rise = Array.from({ length: 28 }, (_, i) => ({ x: (i * 47 + 11) % W, p: i * 1.7, s: 1.1 + (i % 4) * 0.4, v: 22 + (i % 6) * 7 }));
+    c.fillStyle = '#ffb15a';
+    const nE = Math.min(cap.embers, this.rise.length);
+    for (let i = 0; i < nE; i++) {
+      const m = this.rise[i];
+      const span = Math.max(80, this.wallY - 20);
+      const yy = this.wallY - 16 - ((this.t * m.v + m.p * 40) % span);
+      const xx = m.x + Math.sin(this.t * 0.8 + m.p) * 8 + this.shx * 0.35;
+      c.globalAlpha = 0.25 + (yy / this.wallY) * 0.45;
+      c.fillRect(xx, yy, m.s, m.s + 1.2);
+    }
+    if (cap.ash) {
+      c.fillStyle = '#c8c2b8';
+      for (let i = 0; i < cap.ash; i++) {
+        const yy = ((i * 29 + this.t * (8 + i % 5)) % (this.wallY + 30)) - 10;
+        const xx = (i * 53 + Math.sin(this.t * 0.3 + i) * 16 + this.shx * 0.5) % W;
+        c.globalAlpha = 0.12;
+        c.fillRect(xx, yy, 1.4, 1.4);
+      }
+    }
+    if (cap.haze) {
+      c.globalCompositeOperation = 'lighter';
+      c.fillStyle = 'rgba(255,120,40,0.05)';
+      c.beginPath(); c.ellipse(90, this.wallY * 0.58, 70, 22, -0.2, 0, 7); c.fill();
+      c.beginPath(); c.ellipse(310, this.wallY * 0.46, 60, 18, 0.2, 0, 7); c.fill();
+      c.globalCompositeOperation = 'source-over';
+    }
+    c.globalAlpha = 1;
   }
   render() {
     if (this.view) { this.view.frame(this); return; }
     if (!this.ctx) return;
     const c = this.ctx, H = this.H;
     // Shake offset uses the visual RNG so it does not consume gameplay rolls.
+    const bossZ = (this.zs || []).find(z => z.t === 'boss' && !z.dead);
+    const bz = this.bossFlash || 0;
+    this.zoom = 1 + (bz > 0.05 ? bz * 0.07 : 0);
+    this.zoomX = bossZ ? bossZ.x : 200;
+    this.zoomY = bossZ ? bossZ.y : (this.wallY || 400) * 0.4;
     this.shx = (this.vr() - 0.5) * this.shake + this.kickX; this.shy = (this.vr() - 0.5) * this.shake; this.base();
     this.drawBg(c);
+    this.gatherLights();
+    this.drawLights(c);
     this.drawAtmosphere(c);
     // drops
     for (const d of this.drops) {
@@ -696,30 +876,76 @@ export class Game {
       c.font = '900 14px system-ui'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillStyle = '#fff'; c.fillText(lab, 0, 1); c.restore();
       c.font = '800 10px system-ui'; c.fillStyle = '#facc15'; c.textAlign = 'center'; c.fillText('TAP!', d.x, d.y + 24);
     }
+    // blood stays on the street and fades
+    for (const b of this.blood) {
+      const a = 1 - b.t / b.life;
+      c.fillStyle = `rgba(110,16,18,${0.55 * a})`;
+      c.beginPath(); c.ellipse(b.x, b.y, b.r * 0.9, b.r * 0.38, b.x * 0.01, 0, 7); c.fill();
+      c.fillStyle = `rgba(160,24,24,${0.35 * a})`;
+      c.beginPath(); c.ellipse(b.x + 3, b.y - 1, b.r * 0.4, b.r * 0.18, 0.4, 0, 7); c.fill();
+    }
     // zombies
     const zs = this.zs.slice().sort((a, b) => a.y - b.y);
-    for (const z of zs) { const w = z.r * 2.6; c.drawImage(SPR.shadow, z.x - w / 2, z.y + z.r * 0.7 - w * 0.15, w, w * 0.3); }
+    const cap = this.gfxCap();
+    for (const z of zs) { const w = z.r * 2.6; c.globalAlpha = 0.55; c.drawImage(SPR.shadow, z.x - w / 2, z.y + z.r * 0.7 - w * 0.15, w, w * 0.3); c.globalAlpha = 1; }
     for (const z of zs) {
       const n = ZIMG[z.t][Math.floor(z.wob * 10) % ZIMG[z.t].length];
       const ph = this.t * (z.t === 'runner' ? 14 : z.t === 'brute' || z.t === 'boss' ? 6 : 9) + z.wob;
-      let h = z.r * (z.t === 'boss' ? 3.6 : 3.8); const feet = z.y + z.r * 0.7, bob = (1 - Math.cos(ph * 2)) * 1.15;
-      const squash = (z.flash > 0 ? z.flash * 2.2 : 0) + Math.sin(ph * 2) * 0.03;
-      if (IMG[n]) this.spr(n, null, z.x, feet - bob, h, Math.sin(ph) * 0.07, squash, z.flash);
-      else { const s = SPR[z.t]; const ww = z.r * 2.2; h = ww * 1.25; c.drawImage(s, z.x - ww / 2, z.y - h / 2, ww, h); if (z.flash > 0) { c.globalAlpha = 0.55; c.fillStyle = '#fff'; c.beginPath(); c.arc(z.x, z.y - 2, ww * 0.4, 0, 7); c.fill(); c.globalAlpha = 1; } }
-      if (z.hp < z.max) { h = IMG[n] ? 2 * h - 1.4 * z.r - 6 : h; const bw = z.t === 'boss' ? 90 : z.r * 2; c.fillStyle = '#300'; c.fillRect(z.x - bw / 2, z.y - h / 2 - 7, bw, 4); c.fillStyle = z.t === 'boss' ? '#facc15' : '#e74c3c'; c.fillRect(z.x - bw / 2, z.y - h / 2 - 7, bw * Math.max(0, z.hp) / z.max, 4); }
+      let h = z.r * (z.t === 'boss' ? 3.6 : 3.8);
+      const ky = -(z.kb || 0);
+      const hop = z.air > 0 ? Math.sin(Math.min(1, z.air / 0.42) * Math.PI) * z.r * 0.8 : 0;
+      const feet = z.y + ky + z.r * 0.7 - hop, bob = (1 - Math.cos(ph * 2)) * 2.1;
+      const stretch = Math.sin(ph) * 0.06;
+      const squash = (z.flash > 0 ? z.flash * 2.4 : 0) + Math.sin(ph * 2) * 0.045 - stretch;
+      if (IMG[n]) this.spr(n, null, z.x, feet - bob, h * (1 + stretch * 0.5), Math.sin(ph) * 0.08, squash, z.flash);
+      else { const s = SPR[z.t]; const ww = z.r * 2.2; h = ww * 1.25; c.drawImage(s, z.x - ww / 2, z.y - h / 2, ww, h); if (z.flash > 0) { c.globalAlpha = 0.7; c.fillStyle = '#fff'; c.beginPath(); c.arc(z.x, z.y - 2, ww * 0.4, 0, 7); c.fill(); c.globalAlpha = 1; } }
+      if (cap.rim && IMG[n] && IMG[n].white) {
+        const lit = this.litAt(z.x, z.y);
+        if (lit > 0.08) {
+          const e = IMG[n];
+          const white = pick(e, h * this.bs, true);
+          const ww = h * e.aspect;
+          const b = this.bs, zf = this.zoom || 1;
+          const cx = this.zoomX ?? 200, cy = this.zoomY ?? this.wallY * 0.42;
+          const X = z.x - 1.6, Y = feet - bob + 1;
+          c.setTransform(b * zf, 0, 0, b * zf, b * (zf * (X + this.shx) + cx * (1 - zf)), b * (zf * (Y + this.shy) + cy * (1 - zf)));
+          c.globalCompositeOperation = 'lighter'; c.globalAlpha = Math.min(0.5, lit * 0.42);
+          c.drawImage(white, -ww / 2, -h, ww, h);
+          c.globalAlpha = 1; c.globalCompositeOperation = 'source-over'; this.base();
+        }
+      }
+      if (z.hp < z.max) { h = IMG[n] ? 2 * h - 1.4 * z.r - 6 : h; const bw = z.t === 'boss' ? 90 : z.r * 2; c.fillStyle = '#300'; c.fillRect(z.x - bw / 2, z.y + ky - h / 2 - 7, bw, 4); c.fillStyle = z.t === 'boss' ? '#facc15' : '#e74c3c'; c.fillRect(z.x - bw / 2, z.y + ky - h / 2 - 7, bw * Math.max(0, z.hp) / z.max, 4); }
     }
-    for (const g of this.ghosts) { const z = g.z, k = g.t / GHOST_T; const n = ZIMG[z.t][Math.floor(z.wob * 10) % ZIMG[z.t].length]; if (IMG[n]) this.spr(n, null, z.x, z.y + z.r * 0.7 - k * 12, z.r * 3.8 * (1 + k * 0.35), 0, k * 0.2, k < 0.35 ? 1 : 0, 1 - k); }
+    for (const g of this.ghosts) {
+      const z = g.z, k = g.t / GHOST_T; const n = ZIMG[z.t][Math.floor(z.wob * 10) % ZIMG[z.t].length];
+      if (IMG[n]) this.spr(n, null, z.x, z.y + z.r * 0.7 + k * 10, z.r * 3.8 * (1 - k * 0.15), k * 1.2, k * 0.45, k < 0.25 ? 1 : 0, 1 - k * 0.85);
+    }
     for (const b of this.blobs) { c.fillStyle = '#d9f99d'; c.beginPath(); c.arc(b.x, b.y, 5, 0, 7); c.fill(); }
     // wall
     const wy = this.wallY, pct = this.wall / this.wallMax;
-    if (IMG.sandbags) { const e = IMG[this.wallKey] || IMG.sandbags, sw = 150, sh = sw / e.aspect; const im = pick(e, sh * this.bs); for (let i = 0; i < 4; i++) { const x = -20 + i * 118; const dmg = pct < ((i % 3) + 1) * 0.25; c.globalAlpha = dmg ? 0.75 : 1; c.drawImage(im, x, wy - sh * 0.62 + (dmg ? 4 : 0), sw, sh); } c.globalAlpha = 1; if (pct < 0.5) { c.fillStyle = `rgba(60,20,10,${(0.5 - pct) * 0.6})`; c.fillRect(0, wy - 24, W, 36); } }
+    if (IMG.sandbags) {
+      const e = IMG[this.wallKey] || IMG.sandbags, sw = 150, sh = sw / e.aspect; const im = pick(e, sh * this.bs);
+      for (let i = 0; i < 4; i++) {
+        const x = -20 + i * 118; const dmg = pct < ((i % 3) + 1) * 0.25;
+        c.globalAlpha = dmg ? 0.8 : 1; c.drawImage(im, x, wy - sh * 0.62 + (dmg ? 5 : 0), sw, sh);
+        if (dmg) {
+          c.globalAlpha = 0.85; c.strokeStyle = '#2a2118'; c.lineWidth = 1.4;
+          c.beginPath(); c.moveTo(x + 30, wy - 16); c.lineTo(x + 48, wy - 2); c.lineTo(x + 40, wy + 10); c.stroke();
+          c.beginPath(); c.moveTo(x + 70, wy - 12); c.lineTo(x + 86, wy + 6); c.stroke();
+        }
+      }
+      c.globalAlpha = 1;
+      if (pct < 0.5) { c.fillStyle = `rgba(60,20,10,${(0.5 - pct) * 0.45})`; c.fillRect(0, wy - 24, W, 36); }
+    }
     else for (let i = 0; i < 10; i++) { const x = i * 40; const dmg = pct < (i % 3 + 1) * 0.25; c.fillStyle = dmg ? '#57534e' : '#78716c'; c.fillRect(x + 1, wy - 12, 38, 22); c.fillStyle = 'rgba(0,0,0,.25)'; c.fillRect(x + 1, wy + 6, 38, 4); if (dmg) { c.strokeStyle = '#292524'; c.lineWidth = 1.5; c.beginPath(); c.moveTo(x + 10, wy - 12); c.lineTo(x + 18, wy); c.lineTo(x + 12, wy + 10); c.stroke(); } }
     // Thin diegetic bar just above the sandbags. The readable number lives in the HUD, clear of the center turret.
     const bagH = IMG.sandbags ? 150 / ((IMG[this.wallKey] || IMG.sandbags).aspect) : 28;
     const my = wy - bagH * 0.62 - 9, mx0 = 78, mw = 244;
+    if (this.state !== 'idle') {
     c.fillStyle = 'rgba(8,10,16,.8)'; rr(c, mx0, my, mw, 5, 2.5); c.fill();
     const pulse = pct <= 0.3 ? 0.75 + Math.sin(this.t * 8) * 0.25 : 1;
     c.globalAlpha = pulse; c.fillStyle = pct > 0.55 ? '#4ade80' : pct > 0.28 ? '#facc15' : '#ef4444'; rr(c, mx0, my, Math.max(3, mw * pct), 5, 2.5); c.fill(); c.globalAlpha = 1;
+    }
     // turrets + merge hints
     const dragLv = this.drag ? this.slots[this.drag.from].lv : 0;
     for (let i = 0; i < this.slots.length; i++) {
@@ -753,6 +979,25 @@ export class Game {
       else c.fillRect(p.x - p.r, p.y - p.r, p.r * 2, p.r * 2);
     }
     c.globalAlpha = 1;
+    for (const s of this.casings) {
+      c.save(); c.translate(s.x, s.y); c.rotate(s.t * 14); c.fillStyle = '#e2b15a'; c.fillRect(-2, -1, 4, 2); c.restore();
+    }
+    for (const f of this.fly) {
+      const u = f.t / f.life, e = u * u;
+      c.fillStyle = f.col; c.globalAlpha = 1 - u;
+      c.beginPath(); c.arc(f.x + (f.tx - f.x) * e, f.y + (f.ty - f.y) * e, 3.5, 0, 7); c.fill();
+    }
+    c.globalAlpha = 1;
+    if (bz > 0.15) {
+      c.globalAlpha = Math.min(1, bz);
+      c.font = '900 46px Russo One, system-ui, sans-serif'; c.textAlign = 'center'; c.textBaseline = 'middle';
+      c.lineWidth = 8; c.strokeStyle = '#1a0c08'; c.strokeText('BOSS', W / 2, (this.wallY || 300) * 0.48);
+      c.fillStyle = '#ffb347'; c.fillText('BOSS', W / 2, (this.wallY || 300) * 0.48);
+      c.globalAlpha = 1;
+    }
+    const vig = c.createRadialGradient(W / 2, H * 0.42, H * 0.22, W / 2, H * 0.48, H * 0.72);
+    vig.addColorStop(0, 'rgba(0,0,0,0)'); vig.addColorStop(1, 'rgba(6,4,10,0.45)');
+    c.fillStyle = vig; c.fillRect(0, 0, W, H);
     if (this.frenzy > 0) { c.fillStyle = `rgba(244,114,182,${0.08 + Math.sin(this.t * 12) * 0.04})`; c.fillRect(0, 0, W, H); }
     if (this.veil > 0) { c.fillStyle = `rgba(${this.veilCol},${Math.min(0.55, this.veil)})`; c.fillRect(0, 0, W, H); }
     if (this.combo >= 10) {
@@ -777,7 +1022,7 @@ export class Game {
   loop(now) {
     const dt = Math.min(0.05, (now - this.last) / 1000); this.last = now;
     try { this.update(dt); this.render(); } catch (e) { console.error(e); }
-    this.frames++; if (now - this.fpsT0 >= 1000) { this.fps = this.frames * 1000 / (now - this.fpsT0); this.frames = 0; this.fpsT0 = now; if (this.view && this.view.noteFps) this.view.noteFps(this.fps, this.state, this.intro || 0); }
+    this.frames++; if (now - this.fpsT0 >= 1000) { this.fps = this.frames * 1000 / (now - this.fpsT0); this.frames = 0; this.fpsT0 = now; this.noteFps(); }
     if (this.hooks.onTick && (this.state === 'play' || this.state === 'perk')) this.hooks.onTick(this);
     requestAnimationFrame(this.loop);
   }

@@ -6,7 +6,7 @@ import { Ads } from './ads.js?v4';
 import { Payments } from './payments.js?v4';
 import { setSound, setVolume, setAdMute, unlockAudio, SFX } from './audio.js?v4';
 import { ensureMusic, syncMood } from './music.js?v1';
-import { Game, fmt, nightInfo, PERKS, TIERS } from './game.js?v14';
+import { Game, fmt, nightInfo, PERKS, TIERS } from './game.js?v15';
 import { createBoard, platformFrom, arcadeFrame, runScore, readNick, writeNick, nicknameFromLists, isListedNickname, postArcadeScore } from './leaderboard.js?v1';
 import { loadAssets } from './assets.js?v7';
 import { createMeta } from './meta.js?v12';
@@ -180,7 +180,7 @@ game = new Game($('#cv'), {
   onEnd: r => showResult(r),
 });
 if (DEVOK) window.__game = game;
-if (game.view) game.view.onQuality = tier => { S.gfx = tier; persist(); applyGfx(); toast('Graphics eased to ' + tier + ' to stay smooth'); };
+game.onQuality = tier => { S.gfx = tier; persist(); applyGfx(); toast('Graphics eased to ' + tier + ' to stay smooth'); };
 // An ad pauses only from its own before-ad callback, and only unpauses if this break was the one that paused.
 onAdPause(on => {
   if (on) { if (game.state === 'play') { game.pause(true); heldByAd = true; } }
@@ -223,7 +223,7 @@ function applyGfx() {
   const qs = new URLSearchParams(location.search).get('q');
   const g = (qs === 'low' || qs === 'medium' || qs === 'high') ? qs : (S.gfx || 'auto');
   const b = $('#setQual'); if (b) b.textContent = 'Graphics: ' + (S.gfx || 'auto');
-  if (game && game.view) game.view.setQuality(g);
+  if (game && game.setQuality) game.setQuality(g);
 }
 function cycleGfx() {
   const order = ['auto', 'high', 'medium', 'low'];
