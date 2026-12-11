@@ -1,6 +1,7 @@
 // Perspective battlefield. The sim stays in the old 400-wide board; this view only draws it.
 import * as THREE from './vendor/three.module.js';
 import { createCast } from './cast.js?v3';
+import { createBoards } from './boards.js?v6';
 
 const XSCALE = 11 / 400;
 const FIELD = 18;
@@ -14,7 +15,7 @@ const QUAL = {
 };
 
 const BIOMES = [
-  { id: 'ruins', ground: '#6d5e4e', path: '#51483e', grass: '#6a7a3c', leaf: '#3d6240', fog: '#8a7260', skyTop: '#24324e', skyHor: '#ff8a3c', sun: '#ffc48a', hemi: '#ffb48a', hemiG: '#3a2c24', gain: [1.12, 1.02, 0.94], density: 0.007 },
+  { id: 'ruins', ground: '#6d5e4e', path: '#51483e', grass: '#6a7a3c', leaf: '#3d6240', fog: '#2a2420', skyTop: '#24324e', skyHor: '#c46a3a', sun: '#ffc48a', hemi: '#ffb48a', hemiG: '#3a2c24', gain: [1.02, 0.96, 0.9], density: 0.004 },
   { id: 'marsh', ground: '#2a3428', path: '#1c261c', grass: '#3e7a3a', leaf: '#1d4a28', fog: '#14201a', skyTop: '#0c1814', skyHor: '#6d8a48', sun: '#d5e2a4', hemi: '#7aa088', hemiG: '#1a2818', gain: [0.96, 1.04, 0.98], density: 0.026 },
   { id: 'snow',  ground: '#c5ced6', path: '#aeb8c2', grass: '#e4ecee', leaf: '#3d5a4a', fog: '#d0d8e0', skyTop: '#24344e', skyHor: '#e2b8b4', sun: '#ffe4d0', hemi: '#d5e2f0', hemiG: '#8a96a4', gain: [0.94, 0.98, 1.08], density: 0.022 },
   { id: 'ash',   ground: '#3a2a24', path: '#241816', grass: '#5a4030', leaf: '#3a241c', fog: '#1a100e', skyTop: '#140806', skyHor: '#a33a1c', sun: '#ff7840', hemi: '#c07858', hemiG: '#2a1410', gain: [1.12, 0.94, 0.82], density: 0.024 },
@@ -40,13 +41,13 @@ const smooth = t => t * t * (3 - 2 * t);
 export function worldOf(x, y, wallY) {
   const zScale = FIELD / Math.max(520, wallY + 40);
   let z = (wallY - y) * zScale;
-  if (z < 0) z *= 0.58;
+  if (z < 0) z *= 0.5;
   return { x: (x - 200) * XSCALE, z, zScale };
 }
 export function logicalOf(wx, wz, wallY) {
   const zScale = FIELD / Math.max(520, wallY + 40);
   let z = wz;
-  if (z < 0) z /= 0.58;
+  if (z < 0) z /= 0.5;
   return { x: wx / XSCALE + 200, y: wallY - z / zScale };
 }
 
@@ -278,11 +279,9 @@ uniform float uWashAmt;
 void main() {
   vec3 c = texture2D(tDiffuse, vUv).rgb + texture2D(tBloom, vUv).rgb * uBloom;
   c *= uGain;
-  c = c * 1.14 + vec3(0.012, 0.01, 0.006);
   float luma = dot(c, vec3(0.3, 0.55, 0.15));
-  c += (c - vec3(luma)) * 0.24;
-  float lower = smoothstep(0.7, 0.12, vUv.y);
-  c += lower * vec3(0.04, 0.03, 0.018);
+  c += (c - vec3(luma)) * 0.1;
+  c = mix(c, c * vec3(1.05, 0.98, 0.9), 0.25);
   c = mix(c, uWash, clamp(uWashAmt, 0.0, 0.55));
   float v = smoothstep(0.62, 1.2, length(vUv - 0.5));
   c *= 1.0 - v * uVignette;
@@ -343,7 +342,7 @@ function noise2(x, y) {
 function groundTexture(biome, size) {
   const S = size || 512;
   const t = makeTex(S, S, (g, w, h) => {
-    const tint = biome.id === 'snow' ? '#8e98a2' : biome.id === 'marsh' ? '#3a4840' : biome.id === 'ash' ? '#4a3830' : '#5c656e';
+    const tint = biome.id === 'snow' ? '#8e98a2' : biome.id === 'marsh' ? '#2a342c' : biome.id === 'ash' ? '#32241c' : '#3a3e44';
     g.fillStyle = tint;
     g.fillRect(0, 0, w, h);
     for (let i = 0; i < 18000; i++) {
@@ -462,7 +461,7 @@ function bunkerTexture() {
 }
 function facadeTexture() {
   const color = makeTex(256, 512, (g, w, h) => {
-    g.fillStyle = '#8d8680';
+    g.fillStyle = '#5a534c';
     g.fillRect(0, 0, w, h);
     for (let i = 0; i < 2500; i++) {
       g.fillStyle = `rgba(0,0,0,${Math.random() * 0.2})`;
@@ -513,7 +512,7 @@ function facadeTexture() {
 }
 function facadeStyle(style) {
   const paint = (glowOnly) => (g, w, h) => {
-    g.fillStyle = glowOnly ? '#000' : (style === 2 ? '#6e6860' : '#8a847c');
+    g.fillStyle = glowOnly ? '#000' : (style === 2 ? '#3a342e' : '#564e46');
     g.fillRect(0, 0, w, h);
     if (!glowOnly) {
       for (let i = 0; i < 1200; i++) {
@@ -608,7 +607,7 @@ export function createView(canvas) {
   const renderer = new THREE.WebGLRenderer({ canvas, context: gl, antialias: false, alpha: false, stencil: false, powerPreference: 'high-performance' });
   renderer.outputColorSpace = THREE.SRGBColorSpace;
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
-  renderer.toneMappingExposure = 1.85;
+  renderer.toneMappingExposure = 1.15;
   renderer.setClearColor(0x07080c, 1);
   renderer.shadowMap.enabled = false;
   renderer.shadowMap.type = THREE.PCFSoftShadowMap;
@@ -616,6 +615,7 @@ export function createView(canvas) {
 
   const scene = new THREE.Scene();
   const cast = createCast(scene);
+  const boards = createBoards(scene);
   scene.fog = new THREE.FogExp2(0x8a7260, 0.007);
   const camera = new THREE.PerspectiveCamera(38, 1, 0.12, 90);
   scene.add(camera);
@@ -658,7 +658,8 @@ export function createView(canvas) {
   groundMat.roughnessMap = bootGround.rough;
   const ground = new THREE.Mesh(new THREE.PlaneGeometry(48, 48), groundMat);
   ground.rotation.x = -Math.PI / 2;
-  ground.position.set(0, 0, 6);
+  ground.position.set(0, 0, -2.4);
+  ground.scale.set(0.4, 0.16, 1);
   ground.receiveShadow = true;
   scene.add(ground);
   const bunkerMat = std(0xffffff, 0.46, 0.55);
@@ -724,12 +725,13 @@ export function createView(canvas) {
   scene.add(wallBlocks, wallBags, wire);
 
   const city = new THREE.Group();
+  city.visible = false;
   scene.add(city);
   const skylineMat = new THREE.MeshBasicMaterial({ color: 0x2c384c });
   const skyline = new THREE.Group();
   scene.add(skyline);
 
-  const carMat = std(0xb84332, 0.55, 0.28);
+  const carMat = std(0x3a342e, 0.86, 0.18);
   const wheel = new THREE.CylinderGeometry(0.22, 0.22, 0.14, 8);
   wheel.rotateZ(Math.PI / 2);
   const carGeo = mergeGeos([
@@ -742,12 +744,13 @@ export function createView(canvas) {
     tagged(wheel, 0, 0.55, 0.22, -0.75),
   ]);
   const cars = new THREE.InstancedMesh(carGeo, carMat, 6);
+  cars.visible = false;
   cars.frustumCulled = false;
   cars.castShadow = true;
   scene.add(cars);
   const jerseyGeo = new THREE.CylinderGeometry(0.2, 0.36, 1.35, 5);
   jerseyGeo.rotateZ(Math.PI / 2);
-  const jersey = new THREE.InstancedMesh(jerseyGeo, std(0xe4ddd0, 0.62, 0.12), 8);
+  const jersey = new THREE.InstancedMesh(jerseyGeo, std(0x4a4844, 0.9, 0.05), 8);
   jersey.frustumCulled = false;
   scene.add(jersey);
   const lamps = [];
@@ -765,10 +768,12 @@ export function createView(canvas) {
   }
   const bgTex = new THREE.TextureLoader().load(new URL('../assets/img/bg.webp', import.meta.url).href);
   bgTex.colorSpace = THREE.SRGBColorSpace;
-  bgTex.repeat.set(1, 0.3);
-  bgTex.offset.set(0, 0.7);
-  const backdrop = new THREE.Mesh(new THREE.PlaneGeometry(42, 14), new THREE.MeshBasicMaterial({ map: bgTex }));
-  backdrop.position.set(0, 7.2, 23);
+  bgTex.repeat.set(1, 1);
+  bgTex.offset.set(0, 0);
+  const backdrop = new THREE.Mesh(new THREE.PlaneGeometry(16, 10), new THREE.MeshBasicMaterial({ map: bgTex, toneMapped: false, fog: false }));
+  backdrop.position.set(0, 3.1, 4.6);
+  backdrop.rotation.y = Math.PI;
+  backdrop.material.color.setRGB(1.22, 1.14, 1.05);
   scene.add(backdrop);
 
   const flameMat = new THREE.SpriteMaterial({
@@ -969,7 +974,7 @@ export function createView(canvas) {
 
   const pads = [];
   const padTex = makeTex(128, 128, (g) => {
-    g.fillStyle = '#6a7582';
+    g.fillStyle = '#3a4048';
     g.fillRect(0, 0, 128, 128);
     for (let i = 0; i < 300; i++) {
       g.fillStyle = `rgba(255,255,255,${Math.random() * 0.06})`;
@@ -978,10 +983,10 @@ export function createView(canvas) {
     g.strokeStyle = '#1c242c';
     g.lineWidth = 10;
     g.beginPath(); g.arc(64, 64, 58, 0, 7); g.stroke();
-    g.strokeStyle = '#f0c14a';
-    g.lineWidth = 5;
+    g.strokeStyle = '#8a8470';
+    g.lineWidth = 3;
     g.beginPath(); g.arc(64, 64, 50, 0, 7); g.stroke();
-    g.fillStyle = '#7d8794';
+    g.fillStyle = '#4a515a';
     g.beginPath(); g.arc(64, 64, 48, 0, 7); g.fill();
     g.fillStyle = '#23282e';
     for (const [x, y] of [[64, 30], [64, 98], [30, 64], [98, 64]]) { g.beginPath(); g.arc(x, y, 2.4, 0, 7); g.fill(); }
@@ -1110,7 +1115,7 @@ export function createView(canvas) {
   const whiteCol = new THREE.Color('#ffffff');
   const camPos = new THREE.Vector3();
   const camLook = new THREE.Vector3();
-  const lookA = new THREE.Vector3(0, 0.85, 2.4);
+  const lookA = new THREE.Vector3(0, 0.35, 0.15);
   const lookB = new THREE.Vector3(0, 1.1, 0.6);
   const finLook = new THREE.Vector3();
   const nightColTop = new THREE.Color('#070912');
@@ -1282,12 +1287,6 @@ export function createView(canvas) {
         body.position.y = s.h / 2;
         body.castShadow = true;
         g.add(body);
-        if (s.h < 4.5) {
-          const roof = new THREE.Mesh(new THREE.ConeGeometry(Math.max(s.w, s.d) * 0.62, 0.72, 4), std(0x6a4038, 0.72, 0.08));
-          roof.position.y = s.h + 0.28;
-          roof.rotation.y = 0.4;
-          g.add(roof);
-        }
         if (s.roof === 'tank') {
           const tank = new THREE.Mesh(new THREE.CylinderGeometry(0.28, 0.28, 0.36, 8), std(0x5a646e, 0.45, 0.65));
           tank.position.set(s.w * 0.12, s.h + 0.2, 0);
@@ -1362,7 +1361,7 @@ export function createView(canvas) {
     sun.color.set(b.sun);
     api.biomeGain = b.gain;
     api.biomeSky = b;
-    cars.visible = b.id === 'ruins' || b.id === 'city' || b.id === 'ash';
+    cars.visible = false;
     fogMat.color.set(b.id === 'snow' ? 0xf4f7fb : b.id === 'ash' ? 0x6a4030 : 0xc8d0d8);
   }
 
@@ -1424,7 +1423,24 @@ export function createView(canvas) {
       (by[t] || (by[t] = [])).push(z);
     }
     let blobI = 0;
-    if (cast.ready) {
+    if (boards.ready) {
+      for (const type in rigs) rigs[type].mesh.count = 0;
+      boards.layWall(camera);
+      boards.faceWall(camera);
+      boards.syncZombies(list, game, worldOf, camera);
+      if (cast.ready) cast.sync([], game, api, worldOf);
+      for (const z of list) {
+        const w = worldOf(z.x, z.y, game.wallY);
+        const ghost = game.ghosts.find(g => g.z === z);
+        const k = ghost ? Math.min(1, ghost.t / 0.32) : 0;
+        dummy.position.set(w.x, 0.03, w.z);
+        dummy.rotation.set(0, 0, 0);
+        const bs = (0.38 + (z.r || 14) * 0.01) * (1 - k);
+        dummy.scale.set(bs, 1, bs * 0.7);
+        dummy.updateMatrix();
+        blob.setMatrixAt(blobI++, dummy.matrix);
+      }
+    } else if (cast.ready) {
       if (!api.blood) {
         api.blood = [];
         const geo = new THREE.CircleGeometry(0.42, 12);
@@ -1538,8 +1554,8 @@ export function createView(canvas) {
       const w = worldOf(p.x, p.y, game.wallY);
       pads[i].position.set(w.x, 0.04, w.z);
       const hot = dragLv && s && s.lv === dragLv && dragLv < (game.tiers.length - 1) && i !== dragFrom;
-      pads[i].material.emissive.set(hot ? 0xfacc15 : (s ? 0x101418 : 0x3d8eb8));
-      pads[i].material.emissiveIntensity = hot ? 0.7 + Math.sin(api.clock * 8) * 0.2 : (s ? 0.08 : 0.55);
+      pads[i].material.emissive.set(hot ? 0xfacc15 : 0x1a1e24);
+      pads[i].material.emissiveIntensity = hot ? 0.55 : (s ? 0.04 : 0.18);
       dummy.position.set(w.x, 0.95, w.z);
       dummy.rotation.set(0, 0, 0);
       dummy.scale.set(1, 1, 1);
@@ -1548,6 +1564,7 @@ export function createView(canvas) {
       const slot = slotGroups[i];
       if (!s) { slot.g.visible = false; continue; }
       slot.g.visible = true;
+      if (boards.ready && slot.model) slot.model.visible = false;
       if (slot.lv !== s.lv) {
         if (slot.model) slot.g.remove(slot.model);
         const proto = turretProtos[s.lv];
@@ -1567,6 +1584,7 @@ export function createView(canvas) {
       const dim = dragFrom === i ? 0.72 : 1;
       slot.g.position.set(w.x, 0, w.z);
       slot.g.scale.setScalar(born * dim * 1.2);
+      if (boards.ready) boards.placeTurret(slot, s, slot.g);
       const yoke = slot.model.getObjectByName('yoke');
       const recoil = slot.model.getObjectByName('recoil');
       const flash = slot.model.getObjectByName('flash');
@@ -1708,8 +1726,8 @@ export function createView(canvas) {
         m.position.set(w.x + dx * 0.9, 0.7, w.z - dy * 0.9);
         tmp.set(dx, 0.05, -dy).normalize();
         m.quaternion.setFromUnitVectors(yAxis, tmp);
-        m.scale.setScalar(0.7 + s.kick);
-        m.material.opacity = 0.45 + s.kick * 0.4;
+        m.scale.setScalar(0.35 + s.kick * 0.25);
+        m.material.opacity = 0.28 + s.kick * 0.2;
       }
     }
     for (let i = ri; i < rings.length; i++) rings[i].visible = false;
@@ -1852,12 +1870,12 @@ export function createView(canvas) {
     skyMat.uniforms.uDawn.value = api.dawn;
     const sunLift = 0.35 + (1 - api.nightAmt) * 0.5 + api.dawn * 0.4;
     skyMat.uniforms.uSun.value.set(-0.25, sunLift, -0.2);
-    sun.intensity = 3.6 + (1 - api.nightAmt) * 1.2 + api.dawn * 0.8;
+    sun.intensity = 2.4 + (1 - api.nightAmt) * 0.7 + api.dawn * 0.5;
     sun.position.set(4, 11 + sunLift * 6, -12);
     sun.color.set('#ffd7a8');
-    hemi.intensity = 1.15 + (1 - api.nightAmt) * 0.45 + api.dawn * 0.35;
-    rim.intensity = 1.7 + api.nightAmt * 0.8;
-    renderer.toneMappingExposure = 1.78 + api.dawn * 0.12 - api.nightAmt * 0.05 + Math.min(game.bossFlash || 0, 1) * 0.18;
+    hemi.intensity = 0.7 + (1 - api.nightAmt) * 0.25 + api.dawn * 0.2;
+    rim.intensity = 0.85 + api.nightAmt * 0.35;
+    renderer.toneMappingExposure = 1.55 + api.dawn * 0.1 - api.nightAmt * 0.04 + Math.min(game.bossFlash || 0, 1) * 0.12;
     city.traverse(o => { if (o.material && o.material.emissiveMap) o.material.emissiveIntensity = 0.35 + api.nightAmt * 0.45; });
     if (grassMat.userData.shader) grassMat.userData.shader.uniforms.uTime.value = api.clock;
     if (leafMat.userData.shader) leafMat.userData.shader.uniforms.uTime.value = api.clock;
@@ -1898,14 +1916,14 @@ export function createView(canvas) {
     const introT = game.intro > 0 ? clamp(game.intro / 1.5, 0, 1) : 0;
     const k = smooth(introT);
     if (game.state === 'idle') {
-      const a = api.clock * 0.12;
-      camera.position.set(Math.sin(a) * 2.4, 6.8, -6.2);
-      camera.lookAt(0, 1.6, 8.5);
-      camera.fov = 50;
+      const a = api.clock * 0.08;
+      camera.position.set(Math.sin(a) * 0.8, 7.4, -2.2);
+      camera.lookAt(0, 2.4, 4.2);
+      camera.fov = 48;
       camera.updateProjectionMatrix();
       return;
     }
-    const playP = tmp.set(0, 9.6, -7.4);
+    const playP = tmp.set(0, 15.5, -11.5);
     const airP = tmp2.set(2.2, 15.5, 6.2);
     const pos = camPos.lerpVectors(playP, airP, k);
     const look = camLook.lerpVectors(lookA, lookB, k);
@@ -1928,7 +1946,7 @@ export function createView(canvas) {
     camera.position.copy(pos);
     camera.lookAt(look);
     camera.rotation.z += boss * 0.04 + (game.kickX || 0) * 0.004;
-    camera.fov = 56 + boss * 3 - fin * 5;
+    camera.fov = 46 + boss * 3 - fin * 4;
     camera.updateProjectionMatrix();
   }
 
