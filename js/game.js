@@ -3,7 +3,7 @@ import { AUTOPLAY } from './config.js';
 import { IMG, BG, pick } from './assets.js?v7';
 import { haptic as _haptic } from './platform.js?v4';
 import { SFX as _SFX } from './audio.js?v4';
-import { createView } from './view3d.js?v2';
+import { createView } from './view3d.js?v3';
 /* fairness check: the night is fast-forwarded silently once before play (SIM), see fairScale() */
 let SIM = false;
 const SFX = new Proxy(_SFX, { get: (t, k) => SIM ? () => {} : t[k] });
@@ -212,7 +212,7 @@ export class Game {
     const lv = this.slots[to].lv + 1; this.slots[from] = null;
     this.slots[to] = { lv, cd: 0, ang: -Math.PI / 2, kick: 0, born: 0.35 }; this.bestTier = Math.max(this.bestTier, lv);
     const p = this.slotPos(to); this.burst(p.x, p.y, TIERS[lv].col, 26, 260); this.burst(p.x, p.y, '#fff', 8, 160);
-    this.pop(p.x, p.y - 36, `${TIERS[lv].name.toUpperCase()}!`, TIERS[lv].col, 22 + lv * 1.5);
+    this.pop(p.x, p.y - 92, `${TIERS[lv].name.toUpperCase()}!`, TIERS[lv].col, 22 + lv * 1.5);
     if (!SIM) this.fx.push({ k: 'ring', x: p.x, y: p.y, r: 34 + lv * 4, t: 0, life: 0.28, col: TIERS[lv].col });
     this.addShake(3 + lv * 0.7, p.x); this.punch(0.055); SFX.gateGood(); haptic(lv >= 5 ? 'heavy' : 'medium');
     !SIM && this.hooks.onMerge && this.hooks.onMerge(lv);
@@ -343,7 +343,7 @@ export class Game {
     }
     if (z.t === 'boss' || z.t === 'brute' || z.t === 'bloater') { this.addShake(z.t === 'boss' ? 14 : 6, z.x); this.punch(z.t === 'boss' ? 0.11 : 0.07); SFX.boom(); haptic('heavy'); this.pop(z.x, z.y - 20, '+' + s, '#facc15', 22); }
     else { this.addShake(1.6, z.x); this.punch(0.04); SFX.kill(); }
-    if (this.combo % 10 === 0) { this.pop(200, this.wallY - 40, `COMBO ×${this.comboMult().toFixed(1)}`, '#facc15', 24); haptic('light'); }
+    if (this.combo % 10 === 0) { this.pop(70, this.wallY - 170, `COMBO ×${this.comboMult().toFixed(1)}`, '#facc15', 22); haptic('light'); }
   }
   collectDrop(d) {
     d.dead = true; const k = d.k; SFX.power(); haptic('medium'); this.burst(d.x, d.y, '#facc15', 18, 220);

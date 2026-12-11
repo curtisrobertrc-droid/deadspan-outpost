@@ -1,6 +1,6 @@
 // Perspective battlefield. The sim stays in the old 400-wide board; this view only draws it.
 import * as THREE from './vendor/three.module.js';
-import { createCast } from './cast.js?v2';
+import { createCast } from './cast.js?v3';
 
 const XSCALE = 11 / 400;
 const FIELD = 18;
@@ -14,7 +14,7 @@ const QUAL = {
 };
 
 const BIOMES = [
-  { id: 'ruins', ground: '#6d5e4e', path: '#51483e', grass: '#6a7a3c', leaf: '#3d6240', fog: '#2a221c', skyTop: '#24324e', skyHor: '#ff8a3c', sun: '#ffc48a', hemi: '#ffb48a', hemiG: '#3a2c24', gain: [1.08, 0.98, 0.9], density: 0.02 },
+  { id: 'ruins', ground: '#6d5e4e', path: '#51483e', grass: '#6a7a3c', leaf: '#3d6240', fog: '#8a7260', skyTop: '#24324e', skyHor: '#ff8a3c', sun: '#ffc48a', hemi: '#ffb48a', hemiG: '#3a2c24', gain: [1.12, 1.02, 0.94], density: 0.007 },
   { id: 'marsh', ground: '#2a3428', path: '#1c261c', grass: '#3e7a3a', leaf: '#1d4a28', fog: '#14201a', skyTop: '#0c1814', skyHor: '#6d8a48', sun: '#d5e2a4', hemi: '#7aa088', hemiG: '#1a2818', gain: [0.96, 1.04, 0.98], density: 0.026 },
   { id: 'snow',  ground: '#c5ced6', path: '#aeb8c2', grass: '#e4ecee', leaf: '#3d5a4a', fog: '#d0d8e0', skyTop: '#24344e', skyHor: '#e2b8b4', sun: '#ffe4d0', hemi: '#d5e2f0', hemiG: '#8a96a4', gain: [0.94, 0.98, 1.08], density: 0.022 },
   { id: 'ash',   ground: '#3a2a24', path: '#241816', grass: '#5a4030', leaf: '#3a241c', fog: '#1a100e', skyTop: '#140806', skyHor: '#a33a1c', sun: '#ff7840', hemi: '#c07858', hemiG: '#2a1410', gain: [1.12, 0.94, 0.82], density: 0.024 },
@@ -277,17 +277,17 @@ uniform vec3 uWash;
 uniform float uWashAmt;
 void main() {
   vec3 c = texture2D(tDiffuse, vUv).rgb + texture2D(tBloom, vUv).rgb * uBloom;
-  c = pow(max(c, 0.0), vec3(0.96));
   c *= uGain;
+  c = c * 1.14 + vec3(0.012, 0.01, 0.006);
   float luma = dot(c, vec3(0.3, 0.55, 0.15));
-  c += (1.0 - smoothstep(0.0, 0.72, luma)) * vec3(0.09, 0.07, 0.048);
-  float lower = smoothstep(0.62, 0.08, vUv.y);
-  c += lower * vec3(0.07, 0.052, 0.032);
+  c += (c - vec3(luma)) * 0.24;
+  float lower = smoothstep(0.7, 0.12, vUv.y);
+  c += lower * vec3(0.04, 0.03, 0.018);
   c = mix(c, uWash, clamp(uWashAmt, 0.0, 0.55));
-  float v = smoothstep(0.32, 1.05, length(vUv - 0.5));
+  float v = smoothstep(0.62, 1.2, length(vUv - 0.5));
   c *= 1.0 - v * uVignette;
   c += uFlash;
-  gl_FragColor = vec4(c, 1.0);
+  gl_FragColor = vec4(max(c, 0.0), 1.0);
 }
 `;
 const BLUR_FS = `
@@ -343,7 +343,7 @@ function noise2(x, y) {
 function groundTexture(biome, size) {
   const S = size || 512;
   const t = makeTex(S, S, (g, w, h) => {
-    const tint = biome.id === 'snow' ? '#8e98a2' : biome.id === 'marsh' ? '#2e3830' : biome.id === 'ash' ? '#322824' : '#2a2e33';
+    const tint = biome.id === 'snow' ? '#8e98a2' : biome.id === 'marsh' ? '#3a4840' : biome.id === 'ash' ? '#4a3830' : '#5c656e';
     g.fillStyle = tint;
     g.fillRect(0, 0, w, h);
     for (let i = 0; i < 18000; i++) {
@@ -462,7 +462,7 @@ function bunkerTexture() {
 }
 function facadeTexture() {
   const color = makeTex(256, 512, (g, w, h) => {
-    g.fillStyle = '#6a655c';
+    g.fillStyle = '#8d8680';
     g.fillRect(0, 0, w, h);
     for (let i = 0; i < 2500; i++) {
       g.fillStyle = `rgba(0,0,0,${Math.random() * 0.2})`;
@@ -513,7 +513,7 @@ function facadeTexture() {
 }
 function facadeStyle(style) {
   const paint = (glowOnly) => (g, w, h) => {
-    g.fillStyle = glowOnly ? '#000' : (style === 2 ? '#4e4a44' : '#6a645c');
+    g.fillStyle = glowOnly ? '#000' : (style === 2 ? '#6e6860' : '#8a847c');
     g.fillRect(0, 0, w, h);
     if (!glowOnly) {
       for (let i = 0; i < 1200; i++) {
@@ -608,7 +608,7 @@ export function createView(canvas) {
   const renderer = new THREE.WebGLRenderer({ canvas, context: gl, antialias: false, alpha: false, stencil: false, powerPreference: 'high-performance' });
   renderer.outputColorSpace = THREE.SRGBColorSpace;
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
-  renderer.toneMappingExposure = 1.05;
+  renderer.toneMappingExposure = 1.85;
   renderer.setClearColor(0x07080c, 1);
   renderer.shadowMap.enabled = false;
   renderer.shadowMap.type = THREE.PCFSoftShadowMap;
@@ -616,7 +616,7 @@ export function createView(canvas) {
 
   const scene = new THREE.Scene();
   const cast = createCast(scene);
-  scene.fog = new THREE.FogExp2(0x14110e, 0.02);
+  scene.fog = new THREE.FogExp2(0x8a7260, 0.007);
   const camera = new THREE.PerspectiveCamera(38, 1, 0.12, 90);
   scene.add(camera);
 
@@ -634,9 +634,9 @@ export function createView(canvas) {
   sky.renderOrder = -1;
   camera.add(sky);
 
-  const hemi = new THREE.HemisphereLight(0xb7c8e4, 0x5a4632, 1.55);
-  const amb = new THREE.AmbientLight(0xfff2e0, 0.42);
-  const sun = new THREE.DirectionalLight(0xffe0b0, 4.2);
+  const hemi = new THREE.HemisphereLight(0xd7e4ff, 0x8a6a48, 2.05);
+  const amb = new THREE.AmbientLight(0xfff4e4, 0.72);
+  const sun = new THREE.DirectionalLight(0xffe2b8, 5.1);
   sun.position.set(6, 14, -14);
   sun.castShadow = false;
   sun.shadow.mapSize.set(512, 512);
@@ -645,9 +645,9 @@ export function createView(canvas) {
   sun.shadow.camera.left = sun.shadow.camera.bottom = -18;
   sun.shadow.camera.right = sun.shadow.camera.top = 18;
   sun.shadow.bias = -0.0006;
-  const fill = new THREE.DirectionalLight(0xc5d4ee, 0.85);
+  const fill = new THREE.DirectionalLight(0xd5e4ff, 1.35);
   fill.position.set(-4, 7, 12);
-  const rim = new THREE.DirectionalLight(0xff8a4a, 0.95);
+  const rim = new THREE.DirectionalLight(0x9ecfff, 1.85);
   rim.position.set(7, 4, 14);
   scene.add(hemi, amb, sun, sun.target, fill, rim);
   sun.target.position.set(0, 0, 5);
@@ -725,11 +725,11 @@ export function createView(canvas) {
 
   const city = new THREE.Group();
   scene.add(city);
-  const skylineMat = new THREE.MeshBasicMaterial({ color: 0x141820 });
+  const skylineMat = new THREE.MeshBasicMaterial({ color: 0x2c384c });
   const skyline = new THREE.Group();
   scene.add(skyline);
 
-  const carMat = std(0x6a5040, 0.55, 0.42);
+  const carMat = std(0xb84332, 0.55, 0.28);
   const wheel = new THREE.CylinderGeometry(0.22, 0.22, 0.14, 8);
   wheel.rotateZ(Math.PI / 2);
   const carGeo = mergeGeos([
@@ -745,7 +745,9 @@ export function createView(canvas) {
   cars.frustumCulled = false;
   cars.castShadow = true;
   scene.add(cars);
-  const jersey = new THREE.InstancedMesh(new THREE.BoxGeometry(1.3, 0.62, 0.38), std(0x8a8e86, 0.7, 0.15), 8);
+  const jerseyGeo = new THREE.CylinderGeometry(0.2, 0.36, 1.35, 5);
+  jerseyGeo.rotateZ(Math.PI / 2);
+  const jersey = new THREE.InstancedMesh(jerseyGeo, std(0xe4ddd0, 0.62, 0.12), 8);
   jersey.frustumCulled = false;
   scene.add(jersey);
   const lamps = [];
@@ -753,7 +755,7 @@ export function createView(canvas) {
     const g = new THREE.Group();
     const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.07, 2.4, 6), std(0x2a2e32, 0.4, 0.7));
     pole.position.y = 1.2;
-    const head = new THREE.Mesh(new THREE.BoxGeometry(0.45, 0.1, 0.22), new THREE.MeshStandardMaterial({ color: 0xffe2a8, emissive: 0xffb25a, emissiveIntensity: 1.4, roughness: 0.3 }));
+    const head = new THREE.Mesh(new THREE.SphereGeometry(0.16, 8, 6), new THREE.MeshStandardMaterial({ color: 0xffe2a8, emissive: 0xffb25a, emissiveIntensity: 1.1, roughness: 0.3 }));
     head.position.y = 2.45;
     const light = new THREE.PointLight(0xffc48a, 0, 8, 2);
     light.position.y = 2.3;
@@ -896,6 +898,11 @@ export function createView(canvas) {
     const yoke = new THREE.Group();
     yoke.name = 'yoke';
     yoke.position.y = 0.42;
+    const housing = new THREE.Mesh(new THREE.SphereGeometry(0.24, 10, 8), metal);
+    housing.scale.set(1.05, 0.7, 1.25);
+    housing.position.set(0, 0.06, -0.04);
+    housing.castShadow = true;
+    yoke.add(housing);
     const recoil = new THREE.Group();
     recoil.name = 'recoil';
     const kind = tier.kind;
@@ -962,24 +969,24 @@ export function createView(canvas) {
 
   const pads = [];
   const padTex = makeTex(128, 128, (g) => {
-    g.fillStyle = '#3e4650';
+    g.fillStyle = '#6a7582';
     g.fillRect(0, 0, 128, 128);
     for (let i = 0; i < 300; i++) {
       g.fillStyle = `rgba(255,255,255,${Math.random() * 0.06})`;
       g.fillRect(Math.random() * 128, Math.random() * 128, 2, 2);
     }
-    g.strokeStyle = '#2a3036';
-    g.lineWidth = 8;
+    g.strokeStyle = '#1c242c';
+    g.lineWidth = 10;
     g.beginPath(); g.arc(64, 64, 58, 0, 7); g.stroke();
-    g.strokeStyle = '#c6a24a';
-    g.lineWidth = 2;
-    g.beginPath(); g.arc(64, 64, 54, 0, 7); g.stroke();
-    g.fillStyle = '#59616b';
+    g.strokeStyle = '#f0c14a';
+    g.lineWidth = 5;
+    g.beginPath(); g.arc(64, 64, 50, 0, 7); g.stroke();
+    g.fillStyle = '#7d8794';
     g.beginPath(); g.arc(64, 64, 48, 0, 7); g.fill();
     g.fillStyle = '#23282e';
     for (const [x, y] of [[64, 30], [64, 98], [30, 64], [98, 64]]) { g.beginPath(); g.arc(x, y, 2.4, 0, 7); g.fill(); }
   });
-  const padGeo = new THREE.CylinderGeometry(0.64, 0.68, 0.08, 8);
+  const padGeo = new THREE.CylinderGeometry(0.72, 0.8, 0.16, 10);
   for (let i = 0; i < SLOT_N; i++) {
     const mat = std(0xffffff, 0.42, 0.62);
     mat.map = padTex;
@@ -1103,7 +1110,7 @@ export function createView(canvas) {
   const whiteCol = new THREE.Color('#ffffff');
   const camPos = new THREE.Vector3();
   const camLook = new THREE.Vector3();
-  const lookA = new THREE.Vector3(0, 0.35, 3.4);
+  const lookA = new THREE.Vector3(0, 0.85, 2.4);
   const lookB = new THREE.Vector3(0, 1.1, 0.6);
   const finLook = new THREE.Vector3();
   const nightColTop = new THREE.Color('#070912');
@@ -1275,6 +1282,12 @@ export function createView(canvas) {
         body.position.y = s.h / 2;
         body.castShadow = true;
         g.add(body);
+        if (s.h < 4.5) {
+          const roof = new THREE.Mesh(new THREE.ConeGeometry(Math.max(s.w, s.d) * 0.62, 0.72, 4), std(0x6a4038, 0.72, 0.08));
+          roof.position.y = s.h + 0.28;
+          roof.rotation.y = 0.4;
+          g.add(roof);
+        }
         if (s.roof === 'tank') {
           const tank = new THREE.Mesh(new THREE.CylinderGeometry(0.28, 0.28, 0.36, 8), std(0x5a646e, 0.45, 0.65));
           tank.position.set(s.w * 0.12, s.h + 0.2, 0);
@@ -1412,11 +1425,37 @@ export function createView(canvas) {
     }
     let blobI = 0;
     if (cast.ready) {
+      if (!api.blood) {
+        api.blood = [];
+        const geo = new THREE.CircleGeometry(0.42, 12);
+        for (let i = 0; i < 18; i++) {
+          const m = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ color: 0x9a1c16, transparent: true, opacity: 0, depthWrite: false }));
+          m.rotation.x = -Math.PI / 2;
+          m.position.y = 0.04;
+          m.visible = false;
+          scene.add(m);
+          api.blood.push(m);
+        }
+        api.bloodI = 0;
+      }
+      for (const splat of api.blood) {
+        if (!splat.visible) continue;
+        splat.material.opacity *= 0.985;
+        if (splat.material.opacity < 0.05) splat.visible = false;
+      }
       for (const type in rigs) rigs[type].mesh.count = 0;
       cast.sync(list, game, api, worldOf);
       for (const z of list) {
         const w = worldOf(z.x, z.y, game.wallY);
         const ghost = game.ghosts.find(g => g.z === z);
+        if (ghost && !ghost._bled) {
+          ghost._bled = true;
+          const splat = api.blood[api.bloodI++ % api.blood.length];
+          splat.visible = true;
+          splat.material.opacity = 0.9;
+          splat.position.set(w.x, 0.04, w.z);
+          splat.scale.setScalar(0.7 + (z.r || 14) / 28);
+        }
         const k = ghost ? Math.min(1, ghost.t / 0.32) : 0;
         dummy.position.set(w.x, 0.03, w.z);
         dummy.rotation.set(0, 0, 0);
@@ -1499,8 +1538,8 @@ export function createView(canvas) {
       const w = worldOf(p.x, p.y, game.wallY);
       pads[i].position.set(w.x, 0.04, w.z);
       const hot = dragLv && s && s.lv === dragLv && dragLv < (game.tiers.length - 1) && i !== dragFrom;
-      pads[i].material.emissive.set(hot ? 0xfacc15 : 0x000000);
-      pads[i].material.emissiveIntensity = hot ? 0.55 + Math.sin(api.clock * 8) * 0.25 : 0;
+      pads[i].material.emissive.set(hot ? 0xfacc15 : (s ? 0x101418 : 0x3d8eb8));
+      pads[i].material.emissiveIntensity = hot ? 0.7 + Math.sin(api.clock * 8) * 0.2 : (s ? 0.08 : 0.55);
       dummy.position.set(w.x, 0.95, w.z);
       dummy.rotation.set(0, 0, 0);
       dummy.scale.set(1, 1, 1);
@@ -1813,12 +1852,12 @@ export function createView(canvas) {
     skyMat.uniforms.uDawn.value = api.dawn;
     const sunLift = 0.35 + (1 - api.nightAmt) * 0.5 + api.dawn * 0.4;
     skyMat.uniforms.uSun.value.set(-0.25, sunLift, -0.2);
-    sun.intensity = 2.6 + (1 - api.nightAmt) * 1.1 + api.dawn * 0.8;
+    sun.intensity = 3.6 + (1 - api.nightAmt) * 1.2 + api.dawn * 0.8;
     sun.position.set(4, 11 + sunLift * 6, -12);
     sun.color.set('#ffd7a8');
-    rim.intensity = 1.5 + api.nightAmt * 1.6;
-    hemi.intensity = 0.72 + (1 - api.nightAmt) * 0.38 + api.dawn * 0.3;
-    renderer.toneMappingExposure = 1.66 + api.dawn * 0.16 - api.nightAmt * 0.04 + Math.min(game.bossFlash || 0, 1) * 0.28;
+    hemi.intensity = 1.15 + (1 - api.nightAmt) * 0.45 + api.dawn * 0.35;
+    rim.intensity = 1.7 + api.nightAmt * 0.8;
+    renderer.toneMappingExposure = 1.78 + api.dawn * 0.12 - api.nightAmt * 0.05 + Math.min(game.bossFlash || 0, 1) * 0.18;
     city.traverse(o => { if (o.material && o.material.emissiveMap) o.material.emissiveIntensity = 0.35 + api.nightAmt * 0.45; });
     if (grassMat.userData.shader) grassMat.userData.shader.uniforms.uTime.value = api.clock;
     if (leafMat.userData.shader) leafMat.userData.shader.uniforms.uTime.value = api.clock;
@@ -1844,7 +1883,7 @@ export function createView(canvas) {
     dustGeo.attributes.position.needsUpdate = true;
     dust.material.color.set(biome === 'snow' ? 0xf4f8ff : biome === 'ash' ? 0xff8844 : biome === 'marsh' ? 0xc6e6a0 : 0xe7d7c0);
     fogMat.color.set(biome === 'snow' ? 0xe7eef6 : 0x6a5344);
-    fogMat.opacity = biome === 'snow' ? 0.22 : 0.28;
+    fogMat.opacity = biome === 'snow' ? 0.12 : 0.1;
     for (let i = 0; i < fogCards.length; i++) {
       const rise = (api.clock * 0.25 + i * 0.7) % 3;
       fogCards[i].position.x = Math.sin(api.clock * 0.15 + i) * 1.4 + (i % 2 ? -1.6 : 1.7);
@@ -1858,7 +1897,15 @@ export function createView(canvas) {
   function updateCamera(game) {
     const introT = game.intro > 0 ? clamp(game.intro / 1.5, 0, 1) : 0;
     const k = smooth(introT);
-    const playP = tmp.set(0, 8.15, -8.35);
+    if (game.state === 'idle') {
+      const a = api.clock * 0.12;
+      camera.position.set(Math.sin(a) * 2.4, 6.8, -6.2);
+      camera.lookAt(0, 1.6, 8.5);
+      camera.fov = 50;
+      camera.updateProjectionMatrix();
+      return;
+    }
+    const playP = tmp.set(0, 9.6, -7.4);
     const airP = tmp2.set(2.2, 15.5, 6.2);
     const pos = camPos.lerpVectors(playP, airP, k);
     const look = camLook.lerpVectors(lookA, lookB, k);
@@ -1923,7 +1970,7 @@ export function createView(canvas) {
       ctx.font = '700 14px Russo One, system-ui, sans-serif';
       ctx.fillStyle = '#ffe08a';
       ctx.textAlign = 'left';
-      ctx.fillText('COMBO ×' + (game.comboMult ? game.comboMult().toFixed(1) : ''), 16, 78);
+      ctx.fillText('COMBO ×' + (game.comboMult ? game.comboMult().toFixed(1) : ''), 16, 132);
       ctx.textAlign = 'center';
     }
     for (const p of game.pops || []) {
@@ -1933,7 +1980,8 @@ export function createView(canvas) {
       const s = (p.size || 16) * (0.7 + 0.34 * ease);
       const fadeStart = life * 0.55;
       ctx.globalAlpha = p.t < fadeStart ? 1 : Math.max(0, 1 - (p.t - fadeStart) / (life - fadeStart));
-      const at = project(p.x, p.y, 1.3);
+      const at = project(p.x, p.y, 2.6);
+      at.y -= 28;
       ctx.font = `700 ${s | 0}px Russo One, system-ui, sans-serif`;
       ctx.lineWidth = 4;
       ctx.strokeStyle = 'rgba(0,0,0,0.72)';
@@ -1981,7 +2029,7 @@ export function createView(canvas) {
     } else {
       gradeMat.uniforms.uWash.value.setRGB(0.55, 0.08, 0.05);
     }
-    gradeMat.uniforms.uVignette.value = 0.16 + (game.bossFlash || 0) * 0.1;
+    gradeMat.uniforms.uVignette.value = 0.08 + (game.bossFlash || 0) * 0.08;
     quad.material = gradeMat;
     renderer.setRenderTarget(null);
     renderer.render(quadScene, quadCam);

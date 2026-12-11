@@ -9,16 +9,16 @@ const ROLE = {
   brute: 'brute', bloater: 'brute', boss: 'brute',
 };
 const TINT = {
-  walker: '#ffffff', runner: '#ffd0c8', leaper: '#ffe0c4', screamer: '#ffd0e4',
-  shield: '#d8dce6', spitter: '#d4f0d0', crawler: '#e4ecc8',
-  brute: '#f0d4bc', bloater: '#e6e2a4', boss: '#f0c4dc',
+  walker: '#9ab85a', runner: '#c44e42', leaper: '#c48430', screamer: '#c04888',
+  shield: '#8e98b0', spitter: '#3ea868', crawler: '#8aaa40',
+  brute: '#7a4830', bloater: '#8a8628', boss: '#703868',
 };
 // Bind-pose heights are about 1.34m (basic) and 1.60m (chubby). Scales keep a walker
 // near the old board height and leave the brute a wider, hunched silhouette.
 const SCALE = {
-  walker: 1.22, runner: 1.12, leaper: 1.18, screamer: 1.26,
-  shield: 1.24, spitter: 1.16, crawler: 0.82,
-  brute: 1.72, bloater: 1.88, boss: 2.15,
+  walker: 1.55, runner: 1.42, leaper: 1.5, screamer: 1.6,
+  shield: 1.58, spitter: 1.48, crawler: 1.05,
+  brute: 1.95, bloater: 2.05, boss: 2.2,
 };
 const CLIPS = ['Walk', 'Run', 'Crawl', 'Punch', 'Idle_Attack', 'HitReact', 'Death'];
 
@@ -30,7 +30,7 @@ function addRim(mat) {
       '#include <emissivemap_fragment>',
       `#include <emissivemap_fragment>
        float rim = pow(1.0 - clamp(dot(normalize(normal), normalize(-vViewPosition)), 0.0, 1.0), 2.1);
-       totalEmissiveRadiance += vec3(1.0, 0.72, 0.42) * rim * 0.22;`
+       totalEmissiveRadiance += vec3(0.7, 0.88, 1.0) * rim * 0.18;`
     );
   };
   mat.customProgramCacheKey = () => 'rim-zombie';
