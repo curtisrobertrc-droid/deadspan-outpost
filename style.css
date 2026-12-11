@@ -314,6 +314,15 @@ body.arcade button.ad,body.arcade #btnInvite,body.arcade #btnShareScore,body.arc
   .scoreline b{font-size:34px}
   .row button{font-size:13px;padding:10px 8px}
 }
+/* Title: leave the top of the frame for the lit street. */
+#menu{
+  justify-content:flex-end;
+  gap:8px;
+  padding-bottom:22px;
+  background:linear-gradient(180deg, rgba(6,10,18,0.02) 0%, rgba(6,10,18,0.04) 34%, rgba(6,10,18,0.45) 58%, rgba(6,10,18,0.9) 100%);
+}
+#menu .logo{font-size:46px;margin-top:8px}
+#menu .tag,#menu .how{text-shadow:0 2px 0 #000,0 0 10px #000}
 @media (max-height:560px){
   .scoreline{padding:4px 8px}
   .scoreline b{font-size:28px}
