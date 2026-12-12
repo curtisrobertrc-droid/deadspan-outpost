@@ -8,7 +8,7 @@ html,body{margin:0;width:100%;height:100%;height:100dvh;background:#07080c;color
 canvas{display:block;touch-action:none}
 .screen{position:absolute;inset:0;display:none;flex-direction:column;align-items:center;pointer-events:none;padding:12px 16px 16px}
 .screen.on{display:flex}
-#menu,#result{pointer-events:auto;background:radial-gradient(ellipse at 50% 30%,rgba(20,18,28,.55),rgba(20,18,28,.92))}
+#menu,#result,#dailyIntro{pointer-events:auto;background:radial-gradient(ellipse at 50% 30%,rgba(20,18,28,.55),rgba(20,18,28,.92))}
 #menu{justify-content:center;gap:14px}
 .top{position:absolute;top:12px;left:16px;right:16px;display:flex;justify-content:space-between;align-items:center}
 .pill{background:rgba(0,0,0,.55);border:1px solid rgba(255,255,255,.12);border-radius:999px;padding:6px 12px;font-size:15px}
@@ -74,7 +74,7 @@ h3{margin:8px 0 0;font-size:14px;opacity:.7}
 
 /* ===== v2 glossy mobile-ad skin ===== */
 html,body{background:#0d2a44}
-#menu,#result{background:linear-gradient(180deg,rgba(8,20,40,.55) 0%,rgba(8,20,40,.15) 35%,rgba(8,20,40,.25) 65%,rgba(8,14,24,.85) 100%)}
+#menu,#result,#dailyIntro{background:linear-gradient(180deg,rgba(8,20,40,.55) 0%,rgba(8,20,40,.15) 35%,rgba(8,20,40,.25) 65%,rgba(8,14,24,.85) 100%)}
 #loading{pointer-events:auto;justify-content:center;gap:18px;background:radial-gradient(ellipse at 50% 40%,#1d4f80,#081a2e)}
 .loadbar{width:240px;height:22px;border-radius:12px;background:#06182b;border:3px solid #0a0f18;box-shadow:inset 0 2px 4px #000a;overflow:hidden}
 #loadFill{height:100%;width:0;background:linear-gradient(#ffe27a,#ffb300 55%,#e08a00);box-shadow:inset 0 2px 0 #fff8;transition:width .15s}
@@ -279,6 +279,32 @@ button:focus-visible{outline:2px solid #ffd36b;outline-offset:2px}
 
 /* ===== second pass: settings, pause, coach, score, leaderboard ===== */
 button.boardbtn{width:min(280px,100%);font-size:15px;padding:10px 16px}
+button.dailyentry{width:min(280px,100%);display:flex;flex-direction:column;align-items:center;gap:1px;padding:8px 16px 9px;background:linear-gradient(#ffe7a8 0%,#f0b429 46%,#d4920a 54%,#e0a31a 100%);color:#2a1600;text-shadow:0 1px 0 rgba(255,255,255,.45);-webkit-text-stroke:0}
+button.dailyentry b{font-size:16px;letter-spacing:.4px;line-height:1.1}
+button.dailyentry small{font-size:11px;font-weight:800;letter-spacing:.2px;opacity:.8;font-variant-numeric:tabular-nums}
+#dailyIntro{justify-content:center;gap:10px;overflow:auto}
+.dailycard{width:min(340px,100%);background:linear-gradient(#2b3c60,#18223a);border:3px solid #0a0f18;border-radius:20px;padding:14px 14px 12px;display:flex;flex-direction:column;gap:8px;align-items:center;text-align:center;box-shadow:inset 0 3px 0 rgba(255,255,255,.12),0 8px 0 #0a0f18}
+.dailycard h1{font-size:34px;margin:0;color:#ffe08a}
+.didate{margin:0;font-size:13px;font-weight:800;letter-spacing:.3px;color:#d5deee}
+.dicount{margin:0;font-size:18px;font-weight:900;color:#ffd36b;font-variant-numeric:tabular-nums;text-shadow:0 2px 0 #3a2600}
+.dimods{list-style:none;margin:0;padding:0;width:100%;display:flex;flex-direction:column;gap:6px}
+.dimods li{background:rgba(8,12,22,.45);border:1px solid rgba(255,214,140,.28);border-radius:12px;padding:7px 10px;text-align:left}
+.dimods b{display:block;font-size:13px;color:#ffe08a}
+.dimods span{display:block;font-size:12px;opacity:.85;font-weight:700}
+.distatus{margin:0;font-size:13px;font-weight:800}
+.dinote{margin:0;font-size:12px;line-height:1.35;opacity:.8}
+.resdaily{margin:0;font-size:13px;font-weight:800;color:#ffe08a}
+.resdaily[hidden]{display:none}
+#board.daily .tabs{display:none}
+@media (max-height: 760px) {
+  button.dailyentry{padding:6px 12px}
+  button.dailyentry b{font-size:14px}
+  button.dailyentry small{font-size:10px}
+  #dailyIntro{gap:6px}
+  .dailycard{padding:10px;gap:6px}
+  .dailycard h1{font-size:28px}
+  .dicount{font-size:15px}
+}
 .scoreline{display:flex;flex-direction:column;align-items:center;gap:2px;background:rgba(8,12,22,.45);border:1px solid rgba(255,214,140,.28);border-radius:14px;padding:8px 10px 10px}
 .scoreline small{font-size:11px;letter-spacing:1.4px;font-weight:900;opacity:.75}
 .scoreline b{font-size:40px;line-height:1;color:#ffe08a;-webkit-text-stroke:1.5px #3a2600;paint-order:stroke fill;text-shadow:0 3px 0 #3a2600;font-variant-numeric:tabular-nums}
