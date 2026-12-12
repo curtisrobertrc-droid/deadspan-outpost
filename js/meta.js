@@ -31,7 +31,7 @@ export function createMeta(o) {
   }
   sync();
   const owned = id => C.own.includes(id);
-  const sellable = i => i.r !== 'free' && !i.pass && !i.badge && !i.streak;
+  const sellable = i => i.r !== 'free' && !i.pass && !i.badge && !i.streak && !i.nights;
 
   // ---- prices: rarity base, rising 12% for every item you already own in that category ----
   function price(i, daily) {
@@ -112,7 +112,7 @@ export function createMeta(o) {
     const p = mode === 'daily' ? price(i, true) : sellable(i) && i.r !== 'legendary' ? price(i, false) : null;
     const btn = eq ? '<button class="buy eq" disabled>EQUIPPED</button>' : own ? '<button class="buy" data-act="eq">EQUIP</button>'
       : p !== null ? `<button class="buy" data-act="buy" ${S.coins < p ? 'data-poor="1"' : ''}>🪙 ${fmt(p)}</button>`
-      : `<button class="buy" disabled>${i.streak ? '📅 Streak' : i.pass ? '🎖 Pass' : i.badge ? '🏆 Top ranks' : i.r === 'legendary' ? '🛒 Daily shop' : '—'}</button>`;
+      : `<button class="buy" disabled>${i.nights ? '🌙 Night ' + i.nights : i.streak ? '📅 Streak' : i.pass ? '🎖 Pass' : i.badge ? '🏆 Top ranks' : i.r === 'legendary' ? '🛒 Daily shop' : '—'}</button>`;
     const d = el(`<div class="cos r-${i.r}" style="--rc:${rar.c}">${swatch(i)}<div class="t"><b>${i.name}</b><small>${cats[i.cat].n} · <span style="color:${rar.c}">${rar.n}</span>${mode === 'daily' ? ' · <s>' + fmt(price(i, false)) + '</s> −25%' : ''}</small></div>${btn}</div>`);
     const b = d.querySelector('[data-act]'); if (b) b.onclick = () => { b.dataset.act === 'buy' ? buy(i, mode === 'daily') : equip(i); render(); o.refresh && o.refresh(); };
     return d;

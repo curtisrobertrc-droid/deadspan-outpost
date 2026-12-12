@@ -1,17 +1,19 @@
 import { CFG, AUTOPLAY, DEVOK, QS } from './config.js';
-import { initPortal, IS_PORTAL, TARGET, gameplay, loadingDone, PortalAds, onAdMute, onAdPause, portalScore, happytime } from './portal.js?v4';
+import { initPortal, IS_PORTAL, TARGET, gameplay, loadingDone, PortalAds, onAdMute, onAdPause, portalScore, happytime, store } from './portal.js?v4';
 import { tg, initPlatform, inTelegram, loadLocal, loadCloud, save, haptic, startParam, shareInvite, copyInvite, inviteLink, userId } from './platform.js?v5';
 import { parseStartParam, scorePlatform, challengeParam, challengeText, beatLabel, miniAppLink, prepText, renderScoreCard, rankFromSubmit, rankOnBoard } from './challenge.js?v2';
 import { Ads } from './ads.js?v4';
 import { Payments } from './payments.js?v4';
 import { setSound, setVolume, setAdMute, unlockAudio, SFX } from './audio.js?v4';
 import { ensureMusic, syncMood } from './music.js?v1';
-import { Game, fmt, nightInfo, PERKS, TIERS } from './game.js?v17';
+import { Game, fmt, nightInfo, PERKS, TIERS } from './game.js?v23';
 import { createBoard, platformFrom, arcadeFrame, runScore, readNick, writeNick, nicknameFromLists, isListedNickname, postArcadeScore } from './leaderboard.js?v2';
 import { loadAssets } from './assets.js?v7';
-import { createMeta } from './meta.js?v13';
-import { CATALOG, CATS, applyTo } from './catalog.js?v9';
+import { createMeta } from './meta.js?v14';
+import { CATALOG, CATS, applyTo } from './catalog.js?v10';
 import { buildDaily, londonKey, labelForKey, msUntilLondonMidnight, formatCountdown, prevLondonKey, dailyScore, STREAK_ITEM, STREAK_DAYS } from './daily.js?v1';
+import { nightDef, judgeNight, normalizeProgress, applyResult, starTotal, lockReason, NIGHT_COUNT, NIGHTS_KEY } from './nights.js?v2';
+import { createNightMap } from './nightmap.js?v3';
 onAdMute(setAdMute);
 await initPortal();
 
@@ -29,6 +31,12 @@ const norm = o => {
 let S = norm(loadLocal());
 if (typeof S.vol !== 'number' || Number.isNaN(S.vol)) S.vol = 0.8;
 const persist = () => save(S);
+function loadNightsProgress() {
+  try { return normalizeProgress(JSON.parse(store.get(NIGHTS_KEY) || 'null')); }
+  catch (e) { return normalizeProgress(null); }
+}
+let nightsProgress = loadNightsProgress();
+function saveNights() { try { store.set(NIGHTS_KEY, JSON.stringify({ v: 1, stars: nightsProgress.stars, masks: nightsProgress.masks })); } catch (e) {} }
 setVolume(S.vol);
 loadCloud().then(c => { if (c && (c.night > S.night || (c.night === S.night && c.coins > S.coins))) { const ref = S.referrer, pend = S.refPending, paid = S.refInviteePaid, run = S.dailyRun; S = norm(c); if (!c.dailyRun) S.dailyRun = Object.assign({}, DEF.dailyRun, run); if (typeof S.vol !== 'number' || Number.isNaN(S.vol)) S.vol = 0.8; if (ref && !S.referrer) { S.referrer = ref; S.refPending = S.refPending || pend; S.refInviteePaid = S.refInviteePaid || paid; } persist(); refresh(); if (typeof meta !== "undefined") meta.reapply(); } });
 setSound(!!S.sound && S.vol > 0);
@@ -138,7 +146,7 @@ function layout() {
     const cv = document.getElementById('cv');
     const ui = cv && cv.clientWidth ? Math.min(1, Math.max(0.45, cv.clientWidth / 400)) : 1;
     document.documentElement.style.setProperty('--ui', ui.toFixed(4));
-    for (const id of ['loading', 'menu', 'result', 'dailyIntro']) fitOverlay(document.getElementById(id));
+    for (const id of ['loading', 'menu', 'result', 'dailyIntro', 'nightResult']) fitOverlay(document.getElementById(id));
   } finally { laying = false; }
 }
 let layoutQueued = false;
@@ -159,7 +167,9 @@ if (document.fonts && document.fonts.ready) document.fonts.ready.then(requestLay
 
 game = new Game($('#cv'), {
   onTick: g => {
-    $('#hudLevel').textContent = g.daily ? `DAILY #${g.daily.number} · WAVE ${Math.max(1, g.wave)}/${g.info.waves}` : `NIGHT ${g.N} · WAVE ${Math.max(1, g.wave)}/${g.info.waves}`;
+    $('#hudLevel').textContent = g.nights
+      ? ((g.zs || []).some(z => z.finale && !z.dead) ? `NIGHT ${g.N} · FINALE` : `NIGHT ${g.N} · WAVE ${Math.max(1, g.wave)}/${g.info.waves}`)
+      : g.daily ? `DAILY #${g.daily.number} · WAVE ${Math.max(1, g.wave)}/${g.info.waves}` : `NIGHT ${g.N} · WAVE ${Math.max(1, g.wave)}/${g.info.waves}`;
     $('#hudCoins').textContent = fmt(S.coins + g.coins);
     $('#hudScrap').textContent = fmt(g.scrap);
     const wp = g.wallMax > 0 ? g.wall / g.wallMax : 0;
@@ -175,6 +185,15 @@ game = new Game($('#cv'), {
     coachTick(g);
   },
   onWave: (w, n, boss) => {
+    if (game.nights) {
+      const fin = game.nights.boss && boss;
+      banner(
+        fin ? '☠ ' + game.nights.boss.title : w === n ? 'FINAL WAVE' : `NIGHT ${game.N} · WAVE ${w}`,
+        fin ? 'The slam is marked before it lands.' : w === 1 ? 'Deploy turrets. Drag matching numbers together.' : 'Hold the wall.',
+        fin ? 'boss' : w === n ? 'final' : 'start',
+      );
+      return;
+    }
     if (game.daily) {
       const mods = (game.daily.modifiers || []).map(m => m.name).join(' · ');
       banner(boss ? '☠ BOSS WAVE' : w === n ? 'FINAL WAVE' : `DAILY #${game.daily.number} · WAVE ${w}`, mods || 'Hold the wall.', boss ? 'boss' : w === n ? 'final' : 'start');
@@ -185,10 +204,11 @@ game = new Game($('#cv'), {
   onClear: () => banner('WAVE CLEAR', 'The wall is holding.', 'clear'),
   onBreak: () => (TARGET === 'y8' && !ARCADE ? PortalAds.interstitial('between-waves') : null),
   onPerk: opts => { gameplay(false); showPerks(opts); },
-  onMerge: lv => { if (lv > S.bestTier) { S.bestTier = lv; persist(); if (lv >= 3) setTimeout(() => toast(`New turret unlocked: ${TIERS[lv].name}!`), 200); } },
+  onMerge: lv => { if (game.nights) return; if (lv > S.bestTier) { S.bestTier = lv; persist(); if (lv >= 3) setTimeout(() => toast(`New turret unlocked: ${TIERS[lv].name}!`), 200); } },
   onEnd: r => showResult(r),
 });
 if (DEVOK) window.__game = game;
+let nightMap = null;
 game.onQuality = tier => { S.gfx = tier; persist(); applyGfx(); toast('Graphics eased to ' + tier + ' to stay smooth'); };
 // An ad pauses only from its own before-ad callback, and only unpauses if this break was the one that paused.
 onAdPause(on => {
@@ -257,10 +277,74 @@ async function play() {
 function show(id) {
   for (const el of document.querySelectorAll('.screen')) el.classList.toggle('on', el.id === id);
   if (id !== 'hud') { $('#pauseOv').classList.remove('on'); const c = $('#coach'); if (c) c.hidden = true; }
-  if (id === 'menu' || id === 'dailyIntro') syncMood(null);
+  if (id === 'menu' || id === 'dailyIntro' || id === 'nights' || id === 'nightResult') syncMood(null);
+  if (game) game.view = id === 'nights' ? nightMap : null;
   fitOverlay(document.getElementById(id));
 }
 function toast(msg) { const t = $('#toast'); t.textContent = msg; t.classList.add('on'); clearTimeout(toast.t); toast.t = setTimeout(() => t.classList.remove('on'), 2600); }
+
+const GOAL_TEXT = ['Survive the night', 'Wall above half', 'Nothing reaches the wall'];
+function goalItems(mask, extra) {
+  return GOAL_TEXT.map((label, i) => {
+    const met = !!(mask & (1 << i));
+    const note = extra && extra[i] ? ' · ' + extra[i] : '';
+    return `<li class="${met ? 'met' : ''}"><i>${met ? '★' : '·'}</i><span>${label}${note}</span></li>`;
+  }).join('');
+}
+function paintNightsMenu() {
+  const note = $('#nightsMenuNote');
+  const line = $('#nightsStarLine');
+  const total = starTotal(nightsProgress);
+  const cap = NIGHT_COUNT * 3;
+  if (line) line.textContent = total + ' / ' + cap;
+  if (!note) return;
+  if (nightsProgress.frontier > NIGHT_COUNT) note.textContent = total + ' stars · route complete';
+  else if (total > 0) note.textContent = total + ' stars · night ' + nightsProgress.frontier;
+  else note.textContent = 'A route of thirty nights';
+}
+function paintNightDock(n) {
+  const def = nightDef(n);
+  if (!def) return;
+  const locked = n > nightsProgress.frontier;
+  const mask = nightsProgress.masks[n] | 0;
+  const name = $('#nightPickName');
+  const chap = $('#nightPickChap');
+  const blurb = $('#nightPickBlurb');
+  const goals = $('#nightPickGoals');
+  const btn = $('#btnNightPlay');
+  if (name) name.textContent = def.boss ? def.boss.title : 'Night ' + n;
+  if (chap) chap.textContent = def.chapterName;
+  if (blurb) blurb.textContent = locked ? lockReason(n, nightsProgress.frontier) : def.blurb;
+  if (goals) goals.innerHTML = goalItems(locked ? 0 : mask);
+  if (btn) {
+    btn.disabled = locked;
+    btn.textContent = locked ? 'LOCKED' : (nightsProgress.stars[n] ? 'REPLAY' : 'PLAY');
+  }
+}
+function openNights(focus) {
+  if (!nightMap) {
+    nightMap = createNightMap(game);
+    nightMap.onSelect = paintNightDock;
+  }
+  nightMap.setProgress(nightsProgress);
+  const n = focus || Math.min(NIGHT_COUNT, nightsProgress.frontier);
+  paintNightsMenu();
+  show('nights');
+  nightMap.focus(n, false);
+  paintNightDock(n);
+}
+async function beginNight(n, bypass) {
+  const def = nightDef(n);
+  if (!def) return;
+  if (!bypass && n > nightsProgress.frontier) { toast(lockReason(n, nightsProgress.frontier)); return; }
+  unlockAudio(); ensureMusic(); haptic('medium'); revived = false;
+  if (IS_PORTAL && !ARCADE) await PortalAds.beforePlay({ afterWin: false });
+  show('hud');
+  game.startNights(def);
+  game.runT0 = game.t;
+  gameplay(true);
+  $('#pauseOv').classList.remove('on');
+}
 
 function showPerks(opts) {
   const box = $('#perkList'); box.innerHTML = '';
@@ -282,6 +366,7 @@ const dailyAmount = () => { const st = S.daily.last === yesterday() ? S.daily.st
 function refresh() {
   paintChallenge();
   paintDailyClocks();
+  paintNightsMenu();
   $('#menuLevel').textContent = S.night;
   $('#menuCoins').textContent = fmt(S.coins);
   const info = nightInfo(S.night); const left = 3 - (S.night % 3);
@@ -467,15 +552,17 @@ function setPause(v) {
   game.pause(v);
   $('#pauseOv').classList.toggle('on', v);
   const note = document.querySelector('#pauseOv .pausepanel small');
-  if (note) note.textContent = game.daily ? (game.dailyPractice ? 'Practice. Leave whenever you like.' : 'Leaving keeps today’s scored run used.') : 'The wall will hold.';
+  if (note) note.textContent = game.nights ? 'The route will wait.' : game.daily ? (game.dailyPractice ? 'Practice. Leave whenever you like.' : 'Leaving keeps today’s scored run used.') : 'The wall will hold.';
   if (coach === 1 || coach === 2) setCoach(coach);
   gameplay(!v);
 }
 function leaveNight() {
+  const nights = !!game.nights;
   $('#pauseOv').classList.remove('on');
   if (game.state === 'paused') game.pause(false);
   game.state = 'idle';
   gameplay(false);
+  if (nights) { game.nights = null; openNights(); return; }
   refresh();
   show('menu');
 }
@@ -680,8 +767,102 @@ async function showDailyResult(r) {
   show('result');
 }
 
+async function showNightsResult(r) {
+  gameplay(false);
+  const coachEl = $('#coach'); if (coachEl) coachEl.hidden = true;
+  const deployBtn = $('#btnDeploy'); if (deployBtn) deployBtn.classList.remove('hint');
+  const judged = judgeNight(r);
+  const night = r.N | 0;
+  const saved = applyResult(nightsProgress, night, judged);
+  saveNights();
+  const fresh = !!(r.boss && r.win && r.reward && meta.grant(r.reward));
+  const def = nightDef(night);
+  const title = $('#nrTitle');
+  if (title) {
+    title.textContent = r.win ? (r.boss ? 'FINALE FALLS' : 'NIGHT HELD') : 'WALL BREACHED';
+    title.className = r.win ? 'win' : 'lose';
+  }
+  const screen = $('#nightResult');
+  if (screen) { screen.classList.toggle('victory', !!r.win); screen.classList.toggle('defeat', !r.win); }
+  const card = $('#nightCard');
+  if (card) { card.classList.toggle('win', !!r.win); card.classList.toggle('lose', !r.win); }
+  const mark = $('#nrMark'); if (mark) mark.textContent = r.win ? (r.boss ? '☠' : '☀') : '☠';
+  const sub = $('#nrSub');
+  if (sub) {
+    sub.textContent = r.win
+      ? (saved.improved ? 'A new mark on the route.' : 'Your best on this night still stands.')
+      : 'The wall fell. The route is still here.';
+  }
+  const pct = Math.round((Number(r.wallPct) || 0) * 100);
+  const leaks = r.leaks | 0;
+  const stars = $('#nrStars');
+  if (stars) {
+    stars.innerHTML = [0, 1, 2].map(i => `<span class="starbit${judged.count > i ? ' on' : ''}"></span>`).join('');
+  }
+  const goals = $('#nrGoals');
+  if (goals) {
+    goals.innerHTML = goalItems(judged.mask, [
+      r.win ? 'held' : 'fell',
+      pct + '%',
+      leaks ? leaks + ' reached it' : 'clear',
+    ]);
+  }
+  const unlock = $('#nrUnlock');
+  if (unlock) {
+    const showUnlock = !!(r.win && r.boss);
+    unlock.hidden = !showUnlock;
+    if (showUnlock) {
+      const kicker = $('#nrUnlockKicker');
+      const ut = $('#nrUnlockTitle');
+      const body = $('#nrUnlockBody');
+      if (kicker) kicker.textContent = fresh ? 'Cosmetic unlocked' : 'Finale';
+      if (ut) ut.textContent = (r.bossTitle || 'The finale') + ' falls';
+      if (body) {
+        const span = r.nextFrom ? ' Nights ' + r.nextFrom + '–' + r.nextTo + ' are on the route.' : ' The route is complete.';
+        body.textContent = (fresh ? (r.rewardName || 'A finish') + ' is in the Style shop.' : (r.rewardName || 'The finish') + ' is already in the Style shop.') + span + ' Cosmetic only.';
+      }
+      const reward = $('#nrReward');
+      if (reward) {
+        reward.textContent = '';
+        const item = meta.item(r.reward);
+        if (item) {
+          const src = item.preview && item.preview();
+          if (src) { const img = document.createElement('img'); img.src = src; img.alt = ''; reward.appendChild(img); }
+          else if (item.v && item.v.t) {
+            const chip = document.createElement('span');
+            chip.className = 'bannerchip';
+            chip.textContent = item.v.t;
+            chip.style.color = item.v.c || '#ffd36b';
+            reward.appendChild(chip);
+          }
+          const lab = document.createElement('span');
+          lab.textContent = item.name;
+          reward.appendChild(lab);
+        }
+      }
+      if (r.win) happytime();
+    }
+  }
+  const next = $('#btnNightNext');
+  const retry = $('#btnNightRetry');
+  const mapBtn = $('#btnNightMap');
+  if (next) {
+    const canNext = !!r.win && night < NIGHT_COUNT && nightsProgress.frontier > night;
+    next.hidden = !canNext;
+    next.textContent = 'NIGHT ' + (night + 1) + ' ▶';
+    next.onclick = () => beginNight(night + 1);
+  }
+  if (retry) retry.onclick = () => beginNight(night);
+  if (mapBtn) mapBtn.onclick = () => openNights(Math.min(NIGHT_COUNT, nightsProgress.frontier));
+  const styleBtn = $('#btnNightStyle');
+  if (styleBtn) styleBtn.onclick = () => meta.open('coll');
+  if (TARGET === 'y8' && !ARCADE) { try { await PortalAds.interstitial('game-over'); } catch (e) {} }
+  show('nightResult');
+}
+
 async function showResult(r) {
   if (r && r.mode === 'daily') return showDailyResult(r);
+  if (r && r.mode === 'nights') return showNightsResult(r);
   const dailyLine = $('#resDaily'); if (dailyLine) { dailyLine.hidden = true; dailyLine.textContent = ''; }
   const menuBtn = $('#btnMenu'); if (menuBtn) menuBtn.style.display = '';
   const boardBtn0 = $('#btnBoardResult'); if (boardBtn0) boardBtn0.textContent = '🏆 Leaderboard';
@@ -853,6 +1034,8 @@ $('#btnStyle').onclick = () => meta.open('daily');
 $('#btnPass').onclick = () => meta.open('pass');
 $('#btnRanks').onclick = () => meta.open('ranks');
 $('#btnPlay').onclick = play;
+$('#btnNights').onclick = () => openNights();
+$('#btnNightsBack').onclick = () => { refresh(); show('menu'); };
 $('#btnDailyRun').onclick = () => openDailyIntro();
 $('#btnDailyScore').onclick = () => beginDaily(false);
 $('#btnDailyPractice').onclick = () => beginDaily(true);
@@ -885,6 +1068,8 @@ window.addEventListener('keydown', e => {
   if (e.key !== 'Escape' && e.key !== 'p' && e.key !== 'P') return;
   if (e.target && (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA')) return;
   if ($('#dailyIntro').classList.contains('on')) { if (e.key === 'Escape') { refresh(); show('menu'); } return; }
+  if ($('#nights').classList.contains('on')) { if (e.key === 'Escape') { refresh(); show('menu'); } return; }
+  if ($('#nightResult').classList.contains('on')) { if (e.key === 'Escape') openNights(); return; }
   if (['settings', 'board', 'shop', 'perk', 'daily', 'invite'].some(id => document.getElementById(id).classList.contains('on'))) return;
   setPause(game.state === 'play');
 });
@@ -897,6 +1082,8 @@ function backTarget() {
   const modal = [...document.querySelectorAll('.modal.on')].find(m => m.id !== 'perk');
   if (modal) return modal;
   if ($('#pauseOv').classList.contains('on')) return 'pause';
+  if ($('#nights').classList.contains('on')) return 'nights';
+  if ($('#nightResult').classList.contains('on')) return 'nightResult';
   if ($('#dailyIntro').classList.contains('on')) return 'dailyIntro';
   if ($('#hud').classList.contains('on')) return 'hud';
   if ($('#result').classList.contains('on')) return 'result';
@@ -916,6 +1103,8 @@ function onBack() {
   if (open === 'pause') { leaveNight(); return; }
   if (open === 'hud') { setPause(true); return; }
   if (open === 'dailyIntro') { refresh(); show('menu'); return; }
+  if (open === 'nights') { refresh(); show('menu'); return; }
+  if (open === 'nightResult') { openNights(); return; }
   if (open === 'result') { const b = $('#btnMenu'); if (b) b.click(); return; }
   open.classList.remove('on');
 }
@@ -946,12 +1135,17 @@ meta.checkRewards();
 syncInvites();
 refresh();
 if (DEVOK) window.__fps = () => game.fps;
+if (DEVOK) window.__nights = { begin: (n, bypass) => beginNight(n, bypass !== false), open: openNights, progress: () => nightsProgress };
 loadAssets(p => { $('#loadFill').style.width = Math.round(p * 100) + '%'; }).then(() => {
   game.bg = null; meta.reapply(); show('menu'); loadingDone();
   paintDailyClocks();
+  paintNightsMenu();
   if (DEVOK && QS.get('daily') === '1') openDailyIntro();
-  if (AUTOPLAY && QS.get('daily') !== '1') setTimeout(play, 400);
+  const nightPin = DEVOK ? Number(QS.get('night')) : 0;
+  if (nightPin >= 1 && nightPin <= NIGHT_COUNT) beginNight(nightPin, true);
+  else if (DEVOK && QS.get('nights') === '1') openNights();
+  if (AUTOPLAY && QS.get('daily') !== '1' && QS.get('nights') !== '1' && !(nightPin >= 1)) setTimeout(play, 400);
 });
 setInterval(() => {
-  if ($('#menu').classList.contains('on') || $('#dailyIntro').classList.contains('on')) paintDailyClocks();
+  if ($('#menu').classList.contains('on') || $('#dailyIntro').classList.contains('on') || $('#nights').classList.contains('on')) paintDailyClocks();
 }, 1000);

@@ -1,6 +1,7 @@
 // Deadspan: Outpost: merge tower defence. Plain canvas. v2: sprite art (shared with Deadspan), procedural fallback.
 import { AUTOPLAY } from './config.js';
-import { IMG, BG, pick } from './assets.js?v7';
+import { IMG, BG, pick, tinted } from './assets.js?v7';
+import { buildNightWave } from './nights.js?v2';
 import { haptic as _haptic } from './platform.js?v4';
 import { SFX as _SFX } from './audio.js?v4';
 /* fairness check: the night is fast-forwarded silently once before play (SIM), see fairScale() */
@@ -92,6 +93,7 @@ export class Game {
     this.fxLevel = 2; this.vseed = 0x9e3779b9; this.veil = 0; this.veilCol = '120,16,16'; this.wasClear = true; this.fog = null;
     this.intro = 0; this.bossFlash = 0; this.bossHold = 0; this.finale = 0; this._sc = [];
     this.daily = null; this.dailyPractice = false; this._perkQ = null;
+    this.nights = null; this.bossTitle = ''; this.leaks = 0;
     this.blood = []; this.casings = []; this.fly = []; this._lights = []; this.zoom = 1; this._lowS = 0;
     this.gfx = 'high'; this.gfxPref = 'auto'; this.onQuality = null;
     this.setQuality(new URLSearchParams(location.search).get('q') || 'auto');
@@ -152,13 +154,14 @@ export class Game {
     this.place(starter, 2); this.place(1, starter === 1 ? 1 : 3);
   }
   start(N, up) {
-    this.daily = null; this.dailyPractice = false; this._perkQ = null;
+    this.daily = null; this.dailyPractice = false; this._perkQ = null; this.nights = null; this.bossTitle = '';
     const sc = this.fairScale(N, up); this.setupNight(N, up, {}, sc); this.state = 'play'; this.last = performance.now();
     if (!SIM) { this.intro = 1.5; this.bossFlash = 0; this.bossHold = 0; this.bossCard = 0; this.finale = 0; }
   }
   // One seeded night. Skips the endless fairness sim so the wave list stays exactly the date's list.
   startDaily(plan, practice) {
     this.daily = plan;
+    this.nights = null; this.bossTitle = '';
     this.dailyPractice = !!practice;
     this._perkQ = (plan.perkOffers || []).map(row => row.slice());
     this.setupNight(plan.night, { dmg: 0, scrap: 0, armor: 0, luck: 0 }, {}, {});
@@ -172,7 +175,35 @@ export class Game {
     this.last = performance.now();
     if (!SIM) { this.intro = 1.5; this.bossFlash = 0; this.bossHold = 0; this.bossCard = 0; this.finale = 0; }
   }
+  // Campaign night. Skips the endless fairness sim and the endless wave table.
+  startNights(def) {
+    this.daily = null; this.dailyPractice = false; this._perkQ = null; this.bossTitle = '';
+    this.setupNight(def.night, { dmg: 0, scrap: 0, armor: 0, luck: 0 }, {}, {});
+    this.nights = def;
+    this.R = mulberry(def.seed >>> 0);
+    this.scrap = def.scrap;
+    this.wallMax = def.wall;
+    this.wall = def.wall;
+    this.leaks = 0;
+    this._endWallPct = null;
+    this.info = { waves: def.waves, boss: !!def.boss };
+    this.slots = new Array(COLS * ROWS).fill(null);
+    this.bestTier = 1;
+    for (const pair of def.starters) this.place(pair[0], pair[1]);
+    this.state = 'play';
+    this.last = performance.now();
+    if (!SIM) { this.intro = 1.5; this.bossFlash = 0; this.bossHold = 0; this.bossCard = 0; this.finale = 0; }
+  }
   endExtra() {
+    if (this.nights) {
+      const wallPct = this._endWallPct != null ? this._endWallPct : (this.wallMax ? this.wall / this.wallMax : 0);
+      const boss = this.nights.boss || null;
+      return {
+        mode: 'nights', leaks: this.leaks | 0, wallPct, boss: !!boss,
+        bossTitle: boss ? boss.title : '', reward: boss ? boss.reward : '',
+        rewardName: boss ? boss.rewardName : '', nextFrom: boss ? boss.nextFrom : 0, nextTo: boss ? boss.nextTo : 0,
+      };
+    }
     if (!this.daily) return { mode: 'endless' };
     return { mode: 'daily', daily: this.daily.number, date: this.daily.key, practice: !!this.dailyPractice, boss: !!this.info.boss };
   }
@@ -246,6 +277,7 @@ export class Game {
       const list = this.daily.waveLists[this.wave - 1] || [];
       return list.map(s => ({ t: s.t, hp: s.hp, delay: s.delay }));
     }
+    if (this.nights) return buildNightWave(this.nights, this.wave, this.R);
     const N = this.N, w = this.wave, R = this.R; const q = [];
     const sw = (this.scale && this.scale.w && this.scale.w[w]) || 1;
     // The first minute is a lesson: fewer, softer walkers, then the normal curve.
@@ -278,6 +310,20 @@ export class Game {
     body.leapT = s.t === 'leaper' ? 0.45 + (body.wob % 1) * 0.8 : 0;
     if (s.t === 'boss' && this.N >= 9) body.variant = 'titan';
     if (s.t === 'boss' && !SIM) { this.bossHold = 0.55; this.bossFlash = 1.2; this.bossCard = 1.2; }
+    if (s.finale) {
+      body.finale = s.finale;
+      body.r = Math.round(body.r * (s.finale.scale || 1.35));
+      body.y = 400;
+      body.sp = 52;
+      body.phase = 'walk';
+      body.phaseT = 0;
+      body.wind = 0;
+      body.windMax = s.finale.wind || 1.25;
+      try { body._tint = tinted('boss', 'fin_' + s.finale.id, s.finale.tint, 'color', 0.62); } catch (e) { body._tint = null; }
+      if (!SIM) {
+        this.bossHold = 1.1; this.bossFlash = 1.7; this.bossCard = 6.2; this.bossTitle = s.finale.title;
+      }
+    }
     this.zs.push(body);
   }
 
@@ -330,6 +376,8 @@ export class Game {
 
   hurt(z, d, crit, slow) {
     if (z.dead) return;
+    // The finale walks in under its title. Damage starts once the first telegraph is open.
+    if (z.finale && (!z.opened || (z.phase === 'wind' && z.wind > (z.windMax || 1) - 0.45))) return;
     if (z.t === 'shield' && (z.guard || 0) <= 0 && d > 0) {
       d *= 0.4; z.guard = 1.35;
       if (!SIM && (this.fxLevel ?? 2) > 0) this.spark(z.x, z.y, '#d7e0ea', 5, 80, 180);
@@ -337,7 +385,7 @@ export class Game {
     if (slow) z.slowT = Math.max(z.slowT || 0, 1.3);
     z.hp -= d;
     const fx = this.fxLevel ?? 2;
-    if (fx > 0) z.flash = crit ? 0.16 : 0.11;
+    if (fx > 0) z.flash = z.finale ? 0.045 : (crit ? 0.16 : 0.11);
     if (!SIM && fx > 0) z.kb = Math.min(16, (z.kb || 0) + (z.t === 'boss' ? 3 : crit ? 9 : 6));
     if (!SIM && fx >= 1 && (crit || ((z.numT || 0) <= 0 && this.pops.length < 16))) {
       const n = Math.max(1, Math.round(d));
@@ -350,7 +398,8 @@ export class Game {
     z.dead = true; this.kills++; this.combo++; this.comboT = 1.4;
     if (this.ghosts.length < 30) this.ghosts.push({ z, t: 0 });
     const zt = ZT[z.t]; const s = Math.round(zt.scrap * (1 + 0.5 * (this.perks.scrap || 0)) * this.comboMult());
-    this.scrap += s; this.coins += z.t === 'boss' ? 60 + this.N * 10 : z.t === 'brute' ? 3 : 1;
+    this.scrap += s;
+    if (!this.nights) this.coins += z.t === 'boss' ? 60 + this.N * 10 : z.t === 'brute' ? 3 : 1;
     this.burst(z.x, z.y, this.killCol(0), z.t === 'boss' ? 60 : z.t === 'brute' ? 20 : 8, z.t === 'boss' ? 380 : 180); this.burst(z.x, z.y, this.killCol(1), 5, 120);
     this.spark(z.x, z.y, z.t === 'boss' ? '#ffd27a' : '#e7f0c4', z.t === 'boss' ? 16 : z.t === 'brute' ? 8 : 5, z.t === 'boss' ? 260 : 150, 520);
     if (z.t === 'bloater') {
@@ -382,8 +431,8 @@ export class Game {
     else if (k === 'repair') { this.wall = Math.min(this.wallMax, this.wall + 8); this.pop(d.x, d.y, '+8 WALL', '#4ade80', 22); }
   }
 
-  lose() { if (this.over) return; this.over = true; this.state = 'end'; SFX.lose(); haptic('error'); this.addShake(12); this.veil = 0.62; this.veilCol = '120,10,10'; const payload = Object.assign({ win: false, N: this.N, coins: this.coins, kills: this.kills, wave: this.wave, waves: this.info.waves, tier: this.bestTier }, this.endExtra()); if (SIM) return; setTimeout(() => this.hooks.onEnd(payload), 800); }
-  win() { if (this.over) return; this.over = true; this.state = 'end'; SFX.win(); haptic('success'); const bonus = 40 + this.N * 12 + (this.info.boss ? 80 + this.N * 10 : 0) + Math.round(this.wall / this.wallMax * 30); this.coins += bonus; this.veil = 0.42; this.veilCol = '170,130,40'; const payload = Object.assign({ win: true, N: this.N, coins: this.coins, bonus, kills: this.kills, wave: this.wave, waves: this.info.waves, tier: this.bestTier, wallPct: this.wall / this.wallMax }, this.endExtra()); if (SIM) return; const bn = (this.cos && this.cos.banner) || {}; this.pop(200, this.wallY - 120, bn.t || 'DAWN!', bn.c || '#facc15', 44); this.burst(200, this.wallY - 60, '#facc15', 40, 300); setTimeout(() => this.hooks.onEnd(payload), 1000); }
+  lose() { if (this.over) return; this._endWallPct = this.wallMax ? Math.max(0, this.wall) / this.wallMax : 0; this.over = true; this.state = 'end'; SFX.lose(); haptic('error'); this.addShake(12); this.veil = 0.62; this.veilCol = '120,10,10'; this.wall = 0; const payload = Object.assign({ win: false, N: this.N, coins: this.coins, kills: this.kills, wave: this.wave, waves: this.info.waves, tier: this.bestTier }, this.endExtra()); if (SIM) return; setTimeout(() => this.hooks.onEnd(payload), 800); }
+  win() { if (this.over) return; this.over = true; this.state = 'end'; SFX.win(); haptic('success'); const bonus = 40 + this.N * 12 + (this.info.boss ? 80 + this.N * 10 : 0) + Math.round(this.wall / this.wallMax * 30); if (!this.nights) this.coins += bonus; this.veil = 0.42; this.veilCol = '170,130,40'; const payload = Object.assign({ win: true, N: this.N, coins: this.coins, bonus, kills: this.kills, wave: this.wave, waves: this.info.waves, tier: this.bestTier, wallPct: this.wall / this.wallMax }, this.endExtra()); if (SIM) return; const bn = (this.cos && this.cos.banner) || {}; this.pop(200, this.wallY - 120, bn.t || 'DAWN!', bn.c || '#facc15', 44); this.burst(200, this.wallY - 60, '#facc15', 40, 300); setTimeout(() => this.hooks.onEnd(payload), 1000); }
 
   // ---------- update ----------
   tickJuice(dt, advanceClock) {
@@ -489,6 +538,7 @@ export class Game {
       }
       const pace = (z.slowT > 0 ? 0.58 : 1) * (z.aura ? 1.22 : 1);
       if (z.y < stopY) { z.y += z.sp * pace * dt; z.x += Math.sin(this.t * 2 + z.wob) * 8 * dt; }
+      else if (z.finale) this.finaleBeat(z, dt);
       else {
         z.atk -= dt;
         if (z.atk <= 0) {
@@ -562,7 +612,121 @@ export class Game {
     this.shots = this.shots.filter(b => !b.dead);
     this.zs = this.zs.filter(z => !z.dead);
   }
+  finaleBeat(z, dt) {
+    const f = z.finale;
+    if (z.phase === 'walk') { z.phase = 'recover'; z.phaseT = f.first || 0.9; }
+    if (z.phase === 'recover') {
+      z.phaseT -= dt;
+      if (z.phaseT <= 0) { z.phase = 'wind'; z.wind = z.windMax || f.wind || 1.25; z.opened = 1; }
+      return;
+    }
+    if (z.phase !== 'wind') return;
+    z.wind -= dt;
+    if (z.wind > 0) return;
+    z.wind = 0;
+    z.phase = 'recover';
+    z.phaseT = f.recover || 2.5;
+    this.hitWall(f.slam || 6, z.x, 'boss');
+    if (this.over || SIM) return;
+    this.addShake(12, z.x);
+    this.punch(0.09);
+    this.veil = Math.min(0.48, (this.veil || 0) + 0.22);
+    this.veilCol = '90,48,16';
+    this.fx.push({ k: 'ring', x: z.x, y: this.wallY - 4, r: 96, t: 0, life: 0.42, col: f.tint || '#ffb347' });
+    this.burst(z.x, this.wallY, f.tint || '#ffb347', 22, 240);
+    SFX.boom();
+  }
+  drawSkyTitle(c, card) {
+    const dur = 6.2;
+    const age = dur - card;
+    const rise = Math.min(1, Math.max(0, age / 0.75));
+    const ease = 1 - Math.pow(1 - rise, 3);
+    const fadeIn = Math.min(1, Math.max(0, age / 0.4));
+    const fadeOut = age < 4.8 ? 1 : Math.max(0, 1 - (age - 4.8) / 1.4);
+    const y = 152 - (1 - ease) * 190;
+    c.setTransform(this.bs, 0, 0, this.bs, 0, 0);
+    c.globalAlpha = fadeIn * fadeOut;
+    c.font = '900 28px Russo One, system-ui, sans-serif';
+    c.textAlign = 'center'; c.textBaseline = 'middle';
+    c.lineWidth = 7; c.strokeStyle = '#1a0c08';
+    c.strokeText(this.bossTitle, W / 2, y);
+    c.fillStyle = '#ffb347';
+    c.fillText(this.bossTitle, W / 2, y);
+    c.globalAlpha = 1;
+    this.base();
+  }
+  drawFinaleBar(c) {
+    const z = (this.zs || []).find(zz => zz.finale && !zz.dead);
+    if (!z) return;
+    const pct = Math.max(0, z.hp / z.max);
+    const col = (z.finale && z.finale.tint) || '#ffb347';
+    c.setTransform(this.bs, 0, 0, this.bs, 0, 0);
+    const x = 28, y = 196, w = 344, h = 16;
+    c.fillStyle = 'rgba(10,8,12,0.86)';
+    rr(c, x - 10, y - 26, w + 20, h + 40, 10); c.fill();
+    c.strokeStyle = col; c.lineWidth = 2; c.stroke();
+    c.font = '700 15px Russo One, system-ui, sans-serif';
+    c.textAlign = 'left'; c.textBaseline = 'middle';
+    c.lineWidth = 4; c.strokeStyle = '#1a0c08';
+    c.strokeText(z.finale.title, x, y - 12);
+    c.fillStyle = '#ffe7c2';
+    c.fillText(z.finale.title, x, y - 12);
+    c.textAlign = 'right'; c.font = '700 12px Russo One, system-ui, sans-serif';
+    c.fillStyle = '#fff6e0';
+    c.fillText(Math.ceil(pct * 100) + '%', x + w, y - 12);
+    c.fillStyle = '#1a1210';
+    rr(c, x, y, w, h, 5); c.fill();
+    c.fillStyle = col;
+    rr(c, x, y, Math.max(6, w * pct), h, 5); c.fill();
+    c.globalAlpha = 0.4; c.fillStyle = '#fff';
+    c.fillRect(x + 2, y + 2, Math.max(2, w * pct - 4), 4);
+    c.globalAlpha = 1;
+    this.base();
+  }
+  drawFinaleOrnament(c, z) {
+    const f = z.finale;
+    const col = f.tint || '#ffb347';
+    const head = z.y - z.r * 2.05;
+    c.save();
+    if (f.id === 'bellower') {
+      c.strokeStyle = col; c.globalAlpha = 0.85; c.lineWidth = 3;
+      for (let i = 0; i < 3; i++) {
+        const rad = 16 + i * 12 + Math.sin(this.t * 6 + i) * 2;
+        c.beginPath(); c.arc(z.x, head, rad, Math.PI * 1.15, Math.PI * 1.85); c.stroke();
+      }
+    } else if (f.id === 'mason') {
+      c.fillStyle = '#d9cbb6';
+      c.fillRect(z.x - 34, head - 6, 20, 16);
+      c.fillRect(z.x + 12, head - 2, 18, 14);
+      c.fillStyle = '#8d7d68';
+      c.fillRect(z.x - 34, head - 6, 20, 4);
+      c.fillRect(z.x + 12, head - 2, 18, 3);
+    } else {
+      c.strokeStyle = col; c.lineWidth = 2;
+      c.beginPath(); c.moveTo(z.x, head - 34); c.lineTo(z.x, head - 6); c.stroke();
+      c.globalAlpha = 0.55 + Math.sin(this.t * 5) * 0.2;
+      c.fillStyle = '#fff4c8';
+      c.beginPath(); c.arc(z.x, head, 8, 0, 7); c.fill();
+      c.fillStyle = col; c.globalAlpha = 0.35;
+      c.beginPath(); c.arc(z.x, head, 18, 0, 7); c.fill();
+    }
+    c.restore();
+    if (z.phase === 'wind') {
+      const u = 1 - Math.max(0, z.wind) / (z.windMax || 1);
+      c.save();
+      c.globalAlpha = 0.45 + u * 0.5;
+      c.strokeStyle = col; c.lineWidth = 6;
+      c.beginPath(); c.moveTo(z.x, z.y - z.r); c.lineTo(z.x, this.wallY); c.stroke();
+      const rad = 22 + u * 86;
+      c.strokeStyle = '#fff6d8'; c.lineWidth = 4;
+      c.beginPath(); c.ellipse(z.x, this.wallY - 4, rad, rad * 0.32, 0, 0, 7); c.stroke();
+      c.globalAlpha = 0.22 + u * 0.45; c.fillStyle = col;
+      c.beginPath(); c.ellipse(z.x, this.wallY - 4, rad, rad * 0.32, 0, 0, 7); c.fill();
+      c.restore();
+    }
+  }
   hitWall(d, x, who) {
+    if (this.nights && who && who !== 'boss') this.leaks = (this.leaks || 0) + 1;
     this.wall -= d; this.addShake(1.4 + d * 0.9 + (who === 'brute' ? 5 : who === 'boss' ? 8 : 0), x); this.punch(d >= 4 ? 0.05 : 0.028); SFX.bite(); haptic(d >= 4 ? 'heavy' : 'rigid');
     this.burst(x, this.wallY, '#a8a29e', who === 'brute' || who === 'boss' ? 14 : 6, 120); this.spark(x, this.wallY - 6, '#e7d3b0', who === 'brute' ? 10 : 4, 110, 360);
     this.pop(x, this.wallY - 14, '-' + d, '#ff4d4d', 16 + d);
@@ -1002,7 +1166,7 @@ export class Game {
     const cap = this.gfxCap();
     for (const z of zs) { const w = z.r * 2.6; c.globalAlpha = 0.55; c.drawImage(SPR.shadow, z.x - w / 2, z.y + z.r * 0.7 - w * 0.15, w, w * 0.3); c.globalAlpha = 1; }
     for (const z of zs) {
-      const n = ZIMG[z.t][Math.floor(z.wob * 10) % ZIMG[z.t].length];
+      const n = z._tint || ZIMG[z.t][Math.floor(z.wob * 10) % ZIMG[z.t].length];
       const ph = this.t * (z.t === 'runner' ? 14 : z.t === 'brute' || z.t === 'boss' ? 6 : 9) + z.wob;
       let h = z.r * (z.t === 'boss' ? 3.6 : 3.8);
       const ky = -(z.kb || 0);
@@ -1027,7 +1191,8 @@ export class Game {
           c.globalAlpha = 1; c.globalCompositeOperation = 'source-over'; this.base();
         }
       }
-      if (z.hp < z.max) { h = IMG[n] ? 2 * h - 1.4 * z.r - 6 : h; const bw = z.t === 'boss' ? 90 : z.r * 2; c.fillStyle = '#300'; c.fillRect(z.x - bw / 2, z.y + ky - h / 2 - 7, bw, 4); c.fillStyle = z.t === 'boss' ? '#facc15' : '#e74c3c'; c.fillRect(z.x - bw / 2, z.y + ky - h / 2 - 7, bw * Math.max(0, z.hp) / z.max, 4); }
+      if (z.hp < z.max && !z.finale) { h = IMG[n] ? 2 * h - 1.4 * z.r - 6 : h; const bw = z.t === 'boss' ? 90 : z.r * 2; c.fillStyle = '#300'; c.fillRect(z.x - bw / 2, z.y + ky - h / 2 - 7, bw, 4); c.fillStyle = z.t === 'boss' ? '#facc15' : '#e74c3c'; c.fillRect(z.x - bw / 2, z.y + ky - h / 2 - 7, bw * Math.max(0, z.hp) / z.max, 4); }
+      if (z.finale) this.drawFinaleOrnament(c, z);
     }
     for (const g of this.ghosts) {
       const z = g.z, k = g.t / GHOST_T; const n = ZIMG[z.t][Math.floor(z.wob * 10) % ZIMG[z.t].length];
@@ -1102,7 +1267,8 @@ export class Game {
     }
     c.globalAlpha = 1;
     const card = this.bossCard || 0;
-    if (card > 0.02) {
+    if (card > 0.02 && this.bossTitle) this.drawSkyTitle(c, card);
+    else if (card > 0.02) {
       const age = 1.2 - card;
       const a = age < 0.4 ? 1 : Math.max(0, 1 - (age - 0.4) / 0.8);
       // Screen space, above the horde. The zoom must not drag this onto the boss.
@@ -1114,6 +1280,7 @@ export class Game {
       c.globalAlpha = 1;
       this.base();
     }
+    if (this.bossTitle) this.drawFinaleBar(c);
     const vig = c.createRadialGradient(W / 2, H * 0.42, H * 0.22, W / 2, H * 0.48, H * 0.72);
     vig.addColorStop(0, 'rgba(0,0,0,0)'); vig.addColorStop(1, 'rgba(6,4,10,0.45)');
     c.fillStyle = vig; c.fillRect(0, 0, W, H);

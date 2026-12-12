@@ -12,7 +12,7 @@
 <link rel="icon" href="assets/icon.svg">
 <script src="https://telegram.org/js/telegram-web-app.js"></script>
 <link rel="preload" as="image" href="assets/img/bg.webp?v2" type="image/webp">
-<link rel="stylesheet" href="style.css?v16">
+<link rel="stylesheet" href="style.css?v20">
 </head>
 <body>
 <div id="safeProbe" aria-hidden="true"></div>
@@ -32,6 +32,10 @@
   <p id="beatBanner" class="beat" hidden></p>
   <div class="lvl">NIGHT <b id="menuLevel">1</b><small id="menuBoss"></small></div>
   <button id="btnPlay" class="big">DEFEND ▶</button>
+  <button id="btnNights" class="nightsentry" type="button">
+    <b>Nights</b>
+    <small id="nightsMenuNote">A route of thirty nights</small>
+  </button>
   <button id="btnDailyRun" class="dailyentry" type="button">
     <b id="dailyNum">Daily</b>
     <small id="dailyCount">Next challenge in --:--:--</small>
@@ -73,6 +77,39 @@
     <button id="btnDailyBoard" type="button">Today’s board</button>
   </div>
   <button id="btnDailyBack" class="ghost" type="button">Menu</button>
+</section>
+
+<section id="nights" class="screen">
+  <div class="maptop">
+    <button id="btnNightsBack" type="button">Menu</button>
+    <div class="maptitle"><b>NIGHTS</b><small id="nightsStarLine">0 / 90</small></div>
+  </div>
+  <div id="nightDock" class="nightdock">
+    <div class="dockhead"><b id="nightPickName">Night 1</b><span id="nightPickChap">The Fence</span></div>
+    <p id="nightPickBlurb"></p>
+    <ul id="nightPickGoals" class="goals"></ul>
+    <button id="btnNightPlay" class="big" type="button">PLAY</button>
+  </div>
+</section>
+
+<section id="nightResult" class="screen">
+  <div class="card" id="nightCard">
+    <div class="resmark" id="nrMark">☀</div>
+    <h1 id="nrTitle">NIGHT HELD</h1>
+    <p id="nrSub"></p>
+    <div class="starrow" id="nrStars" aria-hidden="true"></div>
+    <ul id="nrGoals" class="goals"></ul>
+    <div id="nrUnlock" class="unlock" hidden>
+      <small id="nrUnlockKicker">Finale</small>
+      <b id="nrUnlockTitle"></b>
+      <p id="nrUnlockBody"></p>
+      <div id="nrReward" class="reward"></div>
+      <button id="btnNightStyle" type="button">Style shop</button>
+    </div>
+    <button id="btnNightNext" class="big" type="button">NEXT NIGHT</button>
+    <button id="btnNightRetry" type="button">Retry</button>
+    <button id="btnNightMap" class="ghost" type="button">Map</button>
+  </div>
 </section>
 
 <section id="hud" class="screen">
@@ -187,6 +224,6 @@
 
 <div id="toast"></div>
 </div>
-<script type="module" src="js/main.js?v23"></script>
+<script type="module" src="js/main.js?v31"></script>
 </body>
 </html>
