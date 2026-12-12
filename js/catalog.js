@@ -17,6 +17,7 @@ export const CATALOG = [
   tu('tu_red', 'Hot Rod', 'rare', '#e03131'), tu('tu_ice', 'Glacier', 'rare', '#a5d8ff'), tu('tu_camo', 'Jungle', 'rare', '#2f9e44'),
   tu('tu_neon', 'Neon', 'epic', '#39ff14'), tu('tu_violet', 'Void', 'epic', '#9c36b5'), tu('tu_black', 'Stealth', 'epic', '#2b3150', 'multiply'),
   tu('tu_gold', 'Gold Plated', 'legendary', '#ffc61a'), tu('tu_chrome', 'Chrome', 'legendary', '#e9f2f7'),
+  tu('tu_dawn', 'Dawn Watch', 'epic', '#ffd36b', 'color', { streak: 7 }),
   tu('tu_hazard', 'Hazard', 'common', '#f2d024', { pass: 'free' }), tu('tu_infra', 'Infrared', 'epic', '#ff006e', { pass: 'prem' }),
   wl('wl_std', 'Sandbags', 'free', null), wl('wl_grey', 'Concrete', 'common', '#adb5bd'), wl('wl_green', 'Army', 'rare', '#5c940d'), wl('wl_snow', 'Snowbank', 'rare', '#e7f5ff'),
   wl('wl_lava', 'Lava', 'epic', '#ff6b00'), wl('wl_gold', 'Gold Bars', 'legendary', '#ffd43b'), wl('wl_purple', 'Crystal', 'epic', '#b197fc', 'color', { pass: 'prem' }),

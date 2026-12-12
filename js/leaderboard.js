@@ -144,6 +144,15 @@ export function buildScoreBody({ nickname, avatar, score, platform, runMs }) {
   return body;
 }
 
+// A daily board is real only when the payload is the outpost game, period "day",
+// and it echoes the London date we asked for. The weekly payload does not.
+export function dailyBoardPayloadOk(data, dateKey) {
+  if (!data || typeof data !== 'object' || Array.isArray(data)) return false;
+  if (data.game !== GAME_ID || data.period !== 'day') return false;
+  const day = data.date || data.day || data.dayKey;
+  return day === dateKey && Array.isArray(data.entries);
+}
+
 export function normalizeBoard(data) {
   const entries = data && Array.isArray(data.entries) ? data.entries : [];
   const clean = [];
@@ -201,6 +210,31 @@ export function createBoard(baseUrl) {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(body),
       }, 4000);
+    },
+    // Reads today's board. Never posts. A weekly payload, or a rejected period, is "not supported".
+    async dailyScores(dateKey) {
+      const day = String(dateKey || '');
+      const r = await fetchJson(`${base}/api/scores?game=${GAME_ID}&period=day&date=${encodeURIComponent(day)}&limit=20`, { cache: 'no-store' }, 4000);
+      if (!r.ok || !dailyBoardPayloadOk(r.data, day)) return { ok: false, supported: false, entries: [], weekKey: '' };
+      return Object.assign({ ok: true, supported: true }, normalizeBoard(r.data));
+    },
+    // Posts only after a GET has proved this date has its own bucket. Otherwise the live API
+    // would store the score on the endless outpost board.
+    async submitDaily(fields, dateKey) {
+      const day = String(dateKey || '');
+      const probe = await this.dailyScores(day);
+      if (!probe.supported) return { ok: false, supported: false };
+      const body = buildScoreBody(fields);
+      if (!isListedNickname(body.nickname, lists) || body.score <= 0) return { ok: false, supported: true };
+      body.period = 'day';
+      body.date = day;
+      const res = await fetchJson(`${base}/api/scores`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(body),
+      }, 4000);
+      if (!res.ok || !dailyBoardPayloadOk(res.data, day)) return { ok: false, supported: true, echoed: false };
+      return Object.assign({ supported: true }, res);
     },
   };
 }

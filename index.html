@@ -12,7 +12,7 @@
 <link rel="icon" href="assets/icon.svg">
 <script src="https://telegram.org/js/telegram-web-app.js"></script>
 <link rel="preload" as="image" href="assets/img/bg.webp?v2" type="image/webp">
-<link rel="stylesheet" href="style.css?v15">
+<link rel="stylesheet" href="style.css?v16">
 </head>
 <body>
 <div id="safeProbe" aria-hidden="true"></div>
@@ -32,9 +32,13 @@
   <p id="beatBanner" class="beat" hidden></p>
   <div class="lvl">NIGHT <b id="menuLevel">1</b><small id="menuBoss"></small></div>
   <button id="btnPlay" class="big">DEFEND ▶</button>
+  <button id="btnDailyRun" class="dailyentry" type="button">
+    <b id="dailyNum">Daily</b>
+    <small id="dailyCount">Next challenge in --:--:--</small>
+  </button>
   <div class="row">
     <button id="btnShop">🛠 Upgrades</button>
-    <button id="btnDaily">🎁 Daily<i id="dailyDot"></i></button>
+    <button id="btnDaily" type="button" aria-label="Daily supply drop">🎁 Supply<i id="dailyDot"></i></button>
     <button id="btnInvite">👥 Invite</button>
   </div>
   <div class="row">
@@ -46,6 +50,29 @@
   <div class="how" id="menuHow">Tap DEPLOY for turrets · Drag two of the same number together to merge · Tap supply drops</div>
   <div id="moreGames"></div>
   <footer><a href="privacy.html">Privacy</a> · <a href="credits.html">Credits</a></footer>
+</section>
+
+<section id="dailyIntro" class="screen">
+  <div class="logo">DEAD<span>SPAN</span><span class="sub">DAILY</span></div>
+  <div class="dailycard">
+    <p id="diDate" class="didate"></p>
+    <h1 id="diNum">Daily</h1>
+    <p id="diCount" class="dicount">Next challenge in --:--:--</p>
+    <ul id="diMods" class="dimods"></ul>
+    <div class="stats">
+      <div><b id="diScrap">0</b><small>starting scrap</small></div>
+      <div><b id="diCoins">0</b><small>starting coins</small></div>
+      <div><b id="diBest">—</b><small>today’s best</small></div>
+    </div>
+    <p id="diStatus" class="distatus"></p>
+    <p id="diNote" class="dinote"></p>
+  </div>
+  <button id="btnDailyScore" class="big" type="button">PLAY FOR SCORE</button>
+  <div class="row">
+    <button id="btnDailyPractice" type="button">Practice · not scored</button>
+    <button id="btnDailyBoard" type="button">Today’s board</button>
+  </div>
+  <button id="btnDailyBack" class="ghost" type="button">Menu</button>
 </section>
 
 <section id="hud" class="screen">
@@ -71,6 +98,7 @@
     <div class="resmark" id="resMark">☠</div>
     <h1 id="resTitle">SURVIVED!</h1>
     <p id="resSub"></p>
+    <p id="resDaily" class="resdaily" hidden></p>
     <div class="scoreline"><small>SCORE</small><b id="resScore">0</b><span id="resBest">BEST 0</span></div>
     <div class="stats">
       <div><b id="resKills">0</b><small>kills</small></div>
@@ -159,6 +187,6 @@
 
 <div id="toast"></div>
 </div>
-<script type="module" src="js/main.js?v22"></script>
+<script type="module" src="js/main.js?v23"></script>
 </body>
 </html>

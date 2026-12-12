@@ -91,6 +91,7 @@ export class Game {
     // 2 full, 1 reduced (no shake), 0 minimal. Visual only — never touches damage, spawns or costs.
     this.fxLevel = 2; this.vseed = 0x9e3779b9; this.veil = 0; this.veilCol = '120,16,16'; this.wasClear = true; this.fog = null;
     this.intro = 0; this.bossFlash = 0; this.bossHold = 0; this.finale = 0; this._sc = [];
+    this.daily = null; this.dailyPractice = false; this._perkQ = null;
     this.blood = []; this.casings = []; this.fly = []; this._lights = []; this.zoom = 1; this._lowS = 0;
     this.gfx = 'high'; this.gfxPref = 'auto'; this.onQuality = null;
     this.setQuality(new URLSearchParams(location.search).get('q') || 'auto');
@@ -151,8 +152,29 @@ export class Game {
     this.place(starter, 2); this.place(1, starter === 1 ? 1 : 3);
   }
   start(N, up) {
+    this.daily = null; this.dailyPractice = false; this._perkQ = null;
     const sc = this.fairScale(N, up); this.setupNight(N, up, {}, sc); this.state = 'play'; this.last = performance.now();
     if (!SIM) { this.intro = 1.5; this.bossFlash = 0; this.bossHold = 0; this.bossCard = 0; this.finale = 0; }
+  }
+  // One seeded night. Skips the endless fairness sim so the wave list stays exactly the date's list.
+  startDaily(plan, practice) {
+    this.daily = plan;
+    this.dailyPractice = !!practice;
+    this._perkQ = (plan.perkOffers || []).map(row => row.slice());
+    this.setupNight(plan.night, { dmg: 0, scrap: 0, armor: 0, luck: 0 }, {}, {});
+    this.R = mulberry((plan.seed || 1) ^ 0xA5A5A5A5);
+    this.scrap = plan.startScrap;
+    this.coins = plan.startCoins | 0;
+    this.wallMax = plan.wallHp;
+    this.wall = plan.wallHp;
+    this.info = { waves: plan.waveLists.length, boss: plan.waveLists.some(w => w.some(s => s.t === 'boss')) };
+    this.state = 'play';
+    this.last = performance.now();
+    if (!SIM) { this.intro = 1.5; this.bossFlash = 0; this.bossHold = 0; this.bossCard = 0; this.finale = 0; }
+  }
+  endExtra() {
+    if (!this.daily) return { mode: 'endless' };
+    return { mode: 'daily', daily: this.daily.number, date: this.daily.key, practice: !!this.dailyPractice, boss: !!this.info.boss };
   }
   /* Never-impossible check: a handicapped bot (slow, misses drops, -30% damage) plays the night silently.
      Each loss eases the wave it died on (and a little after) until it survives twice in a row. Cached per night + upgrades. */
@@ -186,8 +208,8 @@ export class Game {
   deployCost() { return Math.round(10 + this.deploys * 7); }
   empty() { const e = []; this.slots.forEach((s, i) => { if (!s) e.push(i); }); return e; }
   place(lv, at = -1) {
-    const e = this.empty(); if (!e.length) return -1; const i = at >= 0 && !this.slots[at] ? at : e[Math.floor(Math.random() * e.length)];
-    this.slots[i] = { lv, cd: Math.random() * 0.4, ang: -Math.PI / 2, kick: 0, born: 0.25 };
+    const e = this.empty(); if (!e.length) return -1; const i = at >= 0 && !this.slots[at] ? at : e[Math.floor((this.daily ? this.R() : Math.random()) * e.length)];
+    this.slots[i] = { lv, cd: (this.daily ? this.R() : Math.random()) * 0.4, ang: -Math.PI / 2, kick: 0, born: 0.25 };
     const p = this.slotPos(i); this.burst(p.x, p.y, TIERS[lv].col, 10, 140); this.bestTier = Math.max(this.bestTier, lv);
     return i;
   }
@@ -195,7 +217,7 @@ export class Game {
     if (this.state !== 'play') return false; const c = this.deployCost();
     if (this.scrap < c || !this.empty().length) { haptic('warning'); return false; }
     this.scrap -= c; this.deploys++;
-    const lv = Math.random() < 0.06 + 0.3 * (this.perks.luck || 0) + 0.04 * (this.up.luck || 0) ? 2 : 1;
+    const lv = (this.daily ? this.R() : Math.random()) < 0.06 + 0.3 * (this.perks.luck || 0) + 0.04 * (this.up.luck || 0) ? 2 : 1;
     const i = this.place(lv); const p = this.slotPos(i);
     this.pop(p.x, p.y - 30, lv === 2 ? 'LUCKY Lv2!' : 'DEPLOYED', lv === 2 ? '#4ade80' : '#fff', lv === 2 ? 20 : 14);
     SFX.coin(); haptic('light'); return true;
@@ -220,6 +242,10 @@ export class Game {
 
   // ---------- waves ----------
   buildWave() {
+    if (this.daily) {
+      const list = this.daily.waveLists[this.wave - 1] || [];
+      return list.map(s => ({ t: s.t, hp: s.hp, delay: s.delay }));
+    }
     const N = this.N, w = this.wave, R = this.R; const q = [];
     const sw = (this.scale && this.scale.w && this.scale.w[w]) || 1;
     // The first minute is a lesson: fewer, softer walkers, then the normal curve.
@@ -246,8 +272,9 @@ export class Game {
     return q;
   }
   spawn(s) {
-    const z = ZT[s.t]; const sp = z.sp * (1 - 0.15 * (this.perks.slow || 0)) * (1 + Math.min(this.N, 25) * 0.012);
-    const body = { t: s.t, x: rnd(40 + z.r, 360 - z.r), y: -30, hp: s.hp * z.hp, max: s.hp * z.hp, sp, r: z.r, dmg: Math.round(z.dmg * (1 + this.N * 0.06)), atk: 0, flash: 0, wob: Math.random() * 6, slowT: 0, air: 0, guard: 0 };
+    const z = ZT[s.t]; let sp = z.sp * (1 - 0.15 * (this.perks.slow || 0)) * (1 + Math.min(this.N, 25) * 0.012);
+    if (this.daily && this.daily.speed) sp *= this.daily.speed;
+    const body = { t: s.t, x: this.daily ? 40 + z.r + this.R() * Math.max(8, 320 - 2 * z.r) : rnd(40 + z.r, 360 - z.r), y: -30, hp: s.hp * z.hp, max: s.hp * z.hp, sp, r: z.r, dmg: Math.round(z.dmg * (1 + this.N * 0.06)), atk: 0, flash: 0, wob: this.daily ? this.R() * 6 : Math.random() * 6, slowT: 0, air: 0, guard: 0 };
     body.leapT = s.t === 'leaper' ? 0.45 + (body.wob % 1) * 0.8 : 0;
     if (s.t === 'boss' && this.N >= 9) body.variant = 'titan';
     if (s.t === 'boss' && !SIM) { this.bossHold = 0.55; this.bossFlash = 1.2; this.bossCard = 1.2; }
@@ -355,8 +382,8 @@ export class Game {
     else if (k === 'repair') { this.wall = Math.min(this.wallMax, this.wall + 8); this.pop(d.x, d.y, '+8 WALL', '#4ade80', 22); }
   }
 
-  lose() { if (this.over) return; this.over = true; this.state = 'end'; SFX.lose(); haptic('error'); this.addShake(12); this.veil = 0.62; this.veilCol = '120,10,10'; if (SIM) return; setTimeout(() => this.hooks.onEnd({ win: false, N: this.N, coins: this.coins, kills: this.kills, wave: this.wave, waves: this.info.waves, tier: this.bestTier }), 800); }
-  win() { if (this.over) return; this.over = true; this.state = 'end'; SFX.win(); haptic('success'); const bonus = 40 + this.N * 12 + (this.info.boss ? 80 + this.N * 10 : 0) + Math.round(this.wall / this.wallMax * 30); this.coins += bonus; this.veil = 0.42; this.veilCol = '170,130,40'; if (SIM) return; const bn = (this.cos && this.cos.banner) || {}; this.pop(200, this.wallY - 120, bn.t || 'DAWN!', bn.c || '#facc15', 44); this.burst(200, this.wallY - 60, '#facc15', 40, 300); setTimeout(() => this.hooks.onEnd({ win: true, N: this.N, coins: this.coins, bonus, kills: this.kills, wave: this.wave, waves: this.info.waves, tier: this.bestTier, wallPct: this.wall / this.wallMax }), 1000); }
+  lose() { if (this.over) return; this.over = true; this.state = 'end'; SFX.lose(); haptic('error'); this.addShake(12); this.veil = 0.62; this.veilCol = '120,10,10'; const payload = Object.assign({ win: false, N: this.N, coins: this.coins, kills: this.kills, wave: this.wave, waves: this.info.waves, tier: this.bestTier }, this.endExtra()); if (SIM) return; setTimeout(() => this.hooks.onEnd(payload), 800); }
+  win() { if (this.over) return; this.over = true; this.state = 'end'; SFX.win(); haptic('success'); const bonus = 40 + this.N * 12 + (this.info.boss ? 80 + this.N * 10 : 0) + Math.round(this.wall / this.wallMax * 30); this.coins += bonus; this.veil = 0.42; this.veilCol = '170,130,40'; const payload = Object.assign({ win: true, N: this.N, coins: this.coins, bonus, kills: this.kills, wave: this.wave, waves: this.info.waves, tier: this.bestTier, wallPct: this.wall / this.wallMax }, this.endExtra()); if (SIM) return; const bn = (this.cos && this.cos.banner) || {}; this.pop(200, this.wallY - 120, bn.t || 'DAWN!', bn.c || '#facc15', 44); this.burst(200, this.wallY - 60, '#facc15', 40, 300); setTimeout(() => this.hooks.onEnd(payload), 1000); }
 
   // ---------- update ----------
   tickJuice(dt, advanceClock) {
@@ -420,7 +447,7 @@ export class Game {
           if (this.wave >= this.info.waves) { this.win(); return; }
           if (this.wave > 0 && this.wave % 3 === 0 && !this.perkShownFor) { this.perkShownFor = this.wave; this.offerPerks(); return; }
           this.perkShownFor = 0; this.wave++; this.spawnQ = this.buildWave(); this.spawnT = (this.N === 1 && this.wave === 1) ? 2.6 : 0.3; this.waveGap = 2.0;
-          !SIM && this.hooks.onWave && this.hooks.onWave(this.wave, this.info.waves, this.wave === this.info.waves && this.info.boss);
+          !SIM && this.hooks.onWave && this.hooks.onWave(this.wave, this.info.waves, this.daily ? this.wave === this.daily.bossWave : this.wave === this.info.waves && this.info.boss);
         }
       }
     } else this.gapBreakSent = false;
@@ -431,7 +458,11 @@ export class Game {
 
     // supply drops
     this.dropT -= dt;
-    if (this.dropT <= 0 && this.zs.length) { this.dropT = rnd(9, 14); const ks = ['scrap', 'scrap', 'frenzy', 'turret', 'repair']; this.drops.push({ k: ks[Math.floor(Math.random() * ks.length)], x: rnd(70, 330), y: -20, t: 0 }); }
+    if (this.dropT <= 0 && this.zs.length) {
+      const ks = ['scrap', 'scrap', 'frenzy', 'turret', 'repair'];
+      if (this.daily) { this.dropT = 9 + this.R() * 5; this.drops.push({ k: ks[Math.floor(this.R() * ks.length)], x: 70 + this.R() * 260, y: -20, t: 0 }); }
+      else { this.dropT = rnd(9, 14); this.drops.push({ k: ks[Math.floor(Math.random() * ks.length)], x: rnd(70, 330), y: -20, t: 0 }); }
+    }
     for (const d of this.drops) { d.t += dt; d.y += 38 * dt; d.x += Math.sin(d.t * 2) * 12 * dt; if (d.y > this.wallY - 20) d.dead = true; }
     this.drops = this.drops.filter(d => !d.dead);
 
@@ -472,7 +503,7 @@ export class Game {
     this.blobs = this.blobs.filter(b => !b.dead);
 
     // turrets fire
-    const dmgMult = (1 + 0.15 * (this.up.dmg || 0)) * (1 + 0.25 * (this.perks.dmg || 0)) * (this._hc || 1);
+    const dmgMult = (1 + 0.15 * (this.up.dmg || 0)) * (1 + 0.25 * (this.perks.dmg || 0)) * (this._hc || 1) * ((this.daily && this.daily.dmg) || 1);
     const rateMult = (1 + 0.2 * (this.perks.rate || 0)) * (this.frenzy > 0 ? 2 : 1);
     const crit = 0.15 * (this.perks.crit || 0);
     const live = this.zs.filter(z => !z.dead);
@@ -539,8 +570,19 @@ export class Game {
     if (this.wall <= 0) { this.wall = 0; this.lose(); }
   }
   offerPerks() {
-    const keys = Object.keys(PERKS).filter(k => !(k === 'free' && !this.empty().length));
-    const pick = []; while (pick.length < 3 && keys.length) pick.push(keys.splice(Math.floor(Math.random() * keys.length), 1)[0]);
+    let pick;
+    if (this.daily && this._perkQ && this._perkQ.length) {
+      pick = this._perkQ.shift().filter(id => PERKS[id] && !(id === 'free' && !this.empty().length));
+      const roll = () => this.R();
+      while (pick.length < 3) {
+        const keys = Object.keys(PERKS).filter(k => !pick.includes(k) && !(k === 'free' && !this.empty().length));
+        if (!keys.length) break;
+        pick.push(keys[Math.floor(roll() * keys.length)]);
+      }
+    } else {
+      const keys = Object.keys(PERKS).filter(k => !(k === 'free' && !this.empty().length));
+      pick = []; while (pick.length < 3 && keys.length) pick.push(keys.splice(Math.floor(Math.random() * keys.length), 1)[0]);
+    }
     if (SIM) { const pri = ['dmg', 'rate', 'free', 'crit', 'repair', 'luck', 'scrap', 'slow']; this._simPerk = pick.sort((a, b) => pri.indexOf(a) - pri.indexOf(b))[0]; this.state = 'perk'; return; }
     this.state = 'perk'; SFX.power(); this.hooks.onPerk(pick);
   }

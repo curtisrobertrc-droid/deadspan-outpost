@@ -16,7 +16,9 @@ export function challengeParam(score, refId) {
   return `ch_${n}_${id}`;
 }
 
-export function challengeText(night) {
+export function challengeText(night, daily) {
+  const d = Math.floor(Number(daily));
+  if (Number.isFinite(d) && d > 0) return `I played Daily #${d} in Deadspan: Outpost, beat me`;
   const n = Math.max(0, Math.min(100000, Math.floor(Number(night) || 0)));
   return `I held the wall to night ${n} in Deadspan: Outpost, beat me`;
 }
@@ -52,11 +54,12 @@ export function groupInt(n) {
   return String(v).replace(/\B(?=(\d{3})+(?!\d))/g, ',');
 }
 
-export function scoreCardLines({ night, score, best, rank }) {
+export function scoreCardLines({ night, score, best, rank, daily }) {
+  const d = Math.floor(Number(daily));
   const lines = [
     'DEADSPAN',
     'OUTPOST',
-    `NIGHT ${Math.max(0, Math.floor(Number(night) || 0))}`,
+    Number.isFinite(d) && d > 0 ? `DAILY #${d}` : `NIGHT ${Math.max(0, Math.floor(Number(night) || 0))}`,
     `SCORE ${groupInt(score)}`,
     `BEST ${groupInt(best)}`,
   ];
@@ -96,7 +99,9 @@ export async function renderScoreCard(opts) {
   const night = Math.max(0, Math.floor(Number(opts.night) || 0));
   const score = Math.max(0, Math.floor(Number(opts.score) || 0));
   const best = Math.max(0, Math.floor(Number(opts.best) || 0));
-  const lines = scoreCardLines({ night, score, best, rank: opts.rank });
+  const dailyN = Math.floor(Number(opts.daily));
+  const daily = Number.isFinite(dailyN) && dailyN > 0 ? dailyN : 0;
+  const lines = scoreCardLines({ night, score, best, rank: opts.rank, daily });
   const weekly = lines.find(l => l.startsWith('WEEKLY #')) || '';
   const W = 960, H = 540;
   const canvas = document.createElement('canvas');
@@ -154,31 +159,37 @@ export async function renderScoreCard(opts) {
   }
 
   g.fillStyle = '#ffe08a';
-  g.font = '900 92px system-ui, Segoe UI, sans-serif';
-  g.fillText(`NIGHT ${night}`, 48, 230);
+  g.font = daily ? '900 72px system-ui, Segoe UI, sans-serif' : '900 92px system-ui, Segoe UI, sans-serif';
+  g.fillText(daily ? `DAILY #${daily}` : `NIGHT ${night}`, 48, daily ? 210 : 230);
+  if (daily && opts.dateLabel) {
+    g.font = '700 22px system-ui, Segoe UI, sans-serif';
+    g.fillStyle = '#ffd36b';
+    g.fillText(String(opts.dateLabel), 50, 248);
+  }
 
   const pills = [
     ['SCORE', groupInt(score)],
     ['BEST', groupInt(best)],
   ];
   if (weekly) pills.push(['WEEKLY', weekly.slice(8)]);
+  const pillY = daily && opts.dateLabel ? 276 : 268;
   let x = 48;
   for (const [k, v] of pills) {
     g.font = '800 28px system-ui, Segoe UI, sans-serif';
     const vw = g.measureText(v).width;
     const pw = Math.max(150, vw + 36);
     g.fillStyle = 'rgba(8,12,22,.72)';
-    roundRect(g, x, 268, pw, 78, 16);
+    roundRect(g, x, pillY, pw, 78, 16);
     g.fill();
     g.strokeStyle = 'rgba(255,211,107,.45)';
     g.lineWidth = 2;
     g.stroke();
     g.fillStyle = '#9aa8c3';
     g.font = '800 14px system-ui, Segoe UI, sans-serif';
-    g.fillText(k, x + 16, 294);
+    g.fillText(k, x + 16, pillY + 26);
     g.fillStyle = '#ffffff';
     g.font = '800 28px system-ui, Segoe UI, sans-serif';
-    g.fillText(v, x + 16, 328);
+    g.fillText(v, x + 16, pillY + 60);
     x += pw + 16;
   }
 
