@@ -82,13 +82,13 @@ check('daily returns before the endless table', waveFn.indexOf('if (this.daily)'
 check('endless branch has no daily reference', !endlessBranch.includes('this.daily'));
 
 try {
-  const res = await fetch('https://deadspan-arcade.netlify.app/api/scores?game=outpost&period=day&date=2026-12-12&limit=1');
+  const res = await fetch('https://deadspan-arcade.curtis-robert-rc.workers.dev/api/scores?game=outpost&period=day&date=2026-12-12&limit=1');
   const body = await res.json();
   check('live API rejects period=day', res.status === 400 && body.error === 'Period must be week or all', JSON.stringify(body));
-  const other = await fetch('https://deadspan-arcade.netlify.app/api/scores?game=outpost-daily&period=week&limit=1');
+  const other = await fetch('https://deadspan-arcade.curtis-robert-rc.workers.dev/api/scores?game=outpost-daily&period=week&limit=1');
   const otherBody = await other.json();
   check('live API rejects outpost-daily', other.status === 400 && otherBody.error === 'Game is not supported', JSON.stringify(otherBody));
-  const ignored = await fetch('https://deadspan-arcade.netlify.app/api/scores?game=outpost&period=week&date=2026-12-12&limit=1');
+  const ignored = await fetch('https://deadspan-arcade.curtis-robert-rc.workers.dev/api/scores?game=outpost&period=week&date=2026-12-12&limit=1');
   const ignoredBody = await ignored.json();
   check('live API ignores a date on the weekly board', ignored.status === 200 && ignoredBody.period === 'week' && !ignoredBody.date, JSON.stringify(ignoredBody));
 } catch (e) {

@@ -8,7 +8,7 @@ export const CFG = {
   ADSGRAM_DEBUG: false,
   BACKEND_URL: 'https://deadspan-bot.curtis-robert-rc.workers.dev',  // shared Deadspan Cloudflare Worker
   // Shared cross-platform leaderboard. One base URL; the service is a separate project.
-  ARCADE_URL: 'https://deadspan-arcade.netlify.app',
+  ARCADE_URL: 'https://deadspan-arcade.curtis-robert-rc.workers.dev',
   // Leaderboards (needs Telegram so initData can be checked). In a normal browser the Ranks tab still shows personal bests.
   LEADERBOARDS: true,
   // Telegram Stars products: COSMETIC ONLY (no coins, no power), fixed contents, no random rewards (UK loot-box safe).
