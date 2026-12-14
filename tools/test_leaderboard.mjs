@@ -28,10 +28,10 @@ check('platform y8 portal', platformFrom({ host: 'cdn.example.com', portal: 'y8'
 check('platform telegram flag', platformFrom({ host: 'curtisrobertrc-droid.github.io', inTelegram: true }) === 'telegram');
 check('platform web', platformFrom({ host: 'curtisrobertrc-droid.github.io' }) === 'web');
 check('platform arcade query', platformFrom({ host: 'curtisrobertrc-droid.github.io', search: '?arcade=1' }) === 'arcade');
-check('platform arcade ancestor', platformFrom({ host: 'curtisrobertrc-droid.github.io', ancestors: ['https://deadspan-arcade.netlify.app'] }) === 'arcade');
+check('platform arcade ancestor', platformFrom({ host: 'curtisrobertrc-droid.github.io', ancestors: ['https://deadspan-arcade.curtis-robert-rc.workers.dev'] }) === 'arcade');
 check('arcade beats y8 when flagged', platformFrom({ host: 'www.y8.com', search: '?arcade=1' }) === 'arcade');
 
-check('post only in arcade frame', arcadeFrame({ inFrame: true, ancestors: ['https://deadspan-arcade.netlify.app'] }));
+check('post only in arcade frame', arcadeFrame({ inFrame: true, ancestors: ['https://deadspan-arcade.curtis-robert-rc.workers.dev'] }));
 check('no post on itch frame', !arcadeFrame({ inFrame: true, host: 'html.itch.zone', referrer: 'https://itch.io/x' }));
 check('no post when top-level arcade flag', !arcadeFrame({ inFrame: false, search: '?arcade=1' }));
 check('post when arcade flag inside a frame', arcadeFrame({ inFrame: true, search: '?arcade=1', host: 'github.io' }));

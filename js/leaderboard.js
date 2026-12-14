@@ -1,7 +1,7 @@
 // Shared Deadspan Arcade leaderboard client.
 // Nicknames are always two words taken from word lists. There is no free-text name.
 
-export const DEFAULT_ARCADE_URL = 'https://deadspan-arcade.netlify.app';
+export const DEFAULT_ARCADE_URL = 'https://deadspan-arcade.curtis-robert-rc.workers.dev';
 export const GAME_ID = 'outpost';
 const NICK_KEY = 'outpost_nick_v1';
 const MAX_SCORE = 99999999;
