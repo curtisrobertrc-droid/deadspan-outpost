@@ -89,6 +89,7 @@ export class Game {
     this.ghosts = []; this.shx = this.shy = 0; this.fps = 60; this.frames = 0; this.fpsT0 = performance.now();
     this.parts = []; this.pops = []; this.shots = []; this.fx = []; this.zs = []; this.drops = []; this.blobs = [];
     this.state = 'idle'; this.t = 0; this.shake = 0; this.kickX = 0; this.hitStop = 0; this.drag = null;
+    this.battleRate = 1;
     // 2 full, 1 reduced (no shake), 0 minimal. Visual only — never touches damage, spawns or costs.
     this.fxLevel = 2; this.vseed = 0x9e3779b9; this.veil = 0; this.veilCol = '120,16,16'; this.wasClear = true; this.fog = null;
     this.intro = 0; this.bossFlash = 0; this.bossHold = 0; this.finale = 0; this._sc = [];
@@ -134,6 +135,7 @@ export class Game {
       const i = this.slotAt(p.x, p.y);
       if (i >= 0 && this.slots[i]) { this.drag = { from: i, x: p.x, y: p.y }; haptic('light'); this.cv.setPointerCapture && this.cv.setPointerCapture(e.pointerId); }
     });
+    // Pointer position, not the sim step. 2× substeps must not quantize a drag.
     this.cv.addEventListener('pointermove', e => { if (!this.drag) return; const p = pt(e); this.drag.x = p.x; this.drag.y = p.y; });
     const up = e => { if (!this.drag) return; const p = pt(e); const to = this.slotAt(p.x, p.y); this.dropTurret(this.drag.from, to); this.drag = null; };
     this.cv.addEventListener('pointerup', up); this.cv.addEventListener('pointercancel', () => this.drag = null);
@@ -227,6 +229,7 @@ export class Game {
     return (this._fc[key] = sc);
   }
   pause(v) { if (this.state === 'play' && v) this.state = 'paused'; else if (this.state === 'paused' && !v) { this.state = 'play'; this.last = performance.now(); } }
+  setBattleRate(rate) { this.battleRate = rate === 2 ? 2 : 1; return this.battleRate; }
   resumeFromPerk(id) {
     this.perks[id] = (this.perks[id] || 0) + 1; this.perkLog.push(id);
     if (id === 'repair') this.wall = Math.min(this.wallMax, this.wall + this.wallMax * 0.4);
@@ -1307,7 +1310,18 @@ export class Game {
   }
   loop(now) {
     const dt = Math.min(0.05, (now - this.last) / 1000); this.last = now;
-    try { this.update(dt); this.render(); } catch (e) { console.error(e); }
+    try {
+      // 2× is two equal update(dt) substeps, and only while the night is actually running.
+      // A single doubled dt skips collision and cooldown edges. fairScale calls update()
+      // itself, so the pre-night sim stays one step at a time.
+      const fast = !SIM && this.state === 'play' && this.battleRate === 2;
+      const n = fast ? 2 : 1;
+      for (let i = 0; i < n; i++) {
+        if (i && this.state !== 'play') break;
+        this.update(dt);
+      }
+      this.render();
+    } catch (e) { console.error(e); }
     this.frames++; if (now - this.fpsT0 >= 1000) { this.fps = this.frames * 1000 / (now - this.fpsT0); this.frames = 0; this.fpsT0 = now; this.noteFps(); }
     if (this.hooks.onTick && (this.state === 'play' || this.state === 'perk')) this.hooks.onTick(this);
     requestAnimationFrame(this.loop);

@@ -6,7 +6,7 @@ import { Ads } from './ads.js?v4';
 import { Payments } from './payments.js?v4';
 import { setSound, setVolume, setAdMute, unlockAudio, SFX } from './audio.js?v4';
 import { ensureMusic, syncMood } from './music.js?v1';
-import { Game, fmt, nightInfo, PERKS, TIERS } from './game.js?v23';
+import { Game, fmt, nightInfo, PERKS, TIERS } from './game.js?v24';
 import { createBoard, platformFrom, arcadeFrame, runScore, readNick, writeNick, nicknameFromLists, isListedNickname, postArcadeScore } from './leaderboard.js?v2';
 import { loadAssets } from './assets.js?v7';
 import { createMeta } from './meta.js?v14';
@@ -215,6 +215,33 @@ onAdPause(on => {
   if (on) { if (game.state === 'play') { game.pause(true); heldByAd = true; } }
   else if (heldByAd) { heldByAd = false; if (game.state === 'paused') game.pause(false); }
 });
+const SPEED_KEY = 'outpost_speed';
+function readBattleSpeed() {
+  try { return localStorage.getItem(SPEED_KEY) === '2' ? 2 : 1; } catch (e) { return 1; }
+}
+function writeBattleSpeed(rate) {
+  try { localStorage.setItem(SPEED_KEY, rate === 2 ? '2' : '1'); } catch (e) {}
+}
+function paintSpeed(rate) {
+  const fast = rate === 2;
+  const btn = $('#btnSpeed');
+  if (!btn) return;
+  btn.textContent = fast ? '2×' : '1×';
+  btn.classList.toggle('fast', fast);
+  btn.setAttribute('aria-pressed', fast ? 'true' : 'false');
+  btn.setAttribute('aria-label', fast ? 'Battle speed 2×. Tap or press F for 1×.' : 'Battle speed 1×. Tap or press F for 2×.');
+}
+function setBattleSpeed(rate) {
+  const next = rate === 2 ? 2 : 1;
+  if (game && game.setBattleRate) game.setBattleRate(next);
+  writeBattleSpeed(next);
+  paintSpeed(next);
+  return next;
+}
+function toggleSpeed() {
+  setBattleSpeed(game && game.battleRate === 2 ? 1 : 2);
+}
+setBattleSpeed(readBattleSpeed());
 layout();
 
 // cosmetics, daily shop, season pass, leaderboards (cosmetic only; see js/meta.js)
@@ -1058,6 +1085,7 @@ $('#btnReroll').onclick = rerollNick;
 $('#tabWeek').onclick = () => { boardPeriod = 'week'; loadBoard(); };
 $('#tabAll').onclick = () => { boardPeriod = 'all'; loadBoard(); };
 $('#btnPause').onclick = () => setPause(true);
+$('#btnSpeed').onclick = () => toggleSpeed();
 $('#btnResume').onclick = e => { e.stopPropagation(); setPause(false); };
 $('#btnLeave').onclick = e => { e.stopPropagation(); leaveNight(); };
 $('#btnPauseSettings').onclick = e => { e.stopPropagation(); unlockAudio(); paintVol(); $('#settings').classList.add('on'); };
@@ -1065,8 +1093,14 @@ const pausePanel = document.querySelector('#pauseOv .pausepanel');
 if (pausePanel) pausePanel.addEventListener('click', e => e.stopPropagation());
 $('#pauseOv').onclick = () => setPause(false);
 window.addEventListener('keydown', e => {
+  const typing = e.target && (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA' || e.target.isContentEditable);
+  if ((e.key === 'f' || e.key === 'F') && !typing && !e.repeat && !e.metaKey && !e.ctrlKey && !e.altKey) {
+    e.preventDefault();
+    toggleSpeed();
+    return;
+  }
   if (e.key !== 'Escape' && e.key !== 'p' && e.key !== 'P') return;
-  if (e.target && (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA')) return;
+  if (typing) return;
   if ($('#dailyIntro').classList.contains('on')) { if (e.key === 'Escape') { refresh(); show('menu'); } return; }
   if ($('#nights').classList.contains('on')) { if (e.key === 'Escape') { refresh(); show('menu'); } return; }
   if ($('#nightResult').classList.contains('on')) { if (e.key === 'Escape') openNights(); return; }

@@ -20,7 +20,7 @@
 <link rel="icon" href="assets/icon.svg">
 <script src="https://telegram.org/js/telegram-web-app.js"></script>
 <link rel="preload" as="image" href="assets/img/bg.webp?v2" type="image/webp">
-<link rel="stylesheet" href="style.css?v20">
+<link rel="stylesheet" href="style.css?v21">
 </head>
 <body>
 <div id="safeProbe" aria-hidden="true"></div>
@@ -125,6 +125,7 @@
     <span class="pill lvlpill"><b id="hudLevel">NIGHT 1</b></span>
     <span class="hudright">
       <button id="btnPause" class="iconbtn" type="button" aria-label="Pause">⏸</button>
+      <button id="btnSpeed" class="iconbtn" type="button" aria-pressed="false" aria-keyshortcuts="F" aria-label="Battle speed 1×. Tap or press F for 2×.">1×</button>
       <button id="btnFxHud" class="iconbtn" type="button" aria-label="Screen shake and effects">✨</button>
       <span class="pill coinpill"><img src="assets/img/coin.webp" alt="" onerror="this.outerHTML='🪙'"> <b id="hudCoins">0</b></span>
     </span>
@@ -232,6 +233,6 @@
 
 <div id="toast"></div>
 </div>
-<script type="module" src="js/main.js?v31"></script>
+<script type="module" src="js/main.js?v32"></script>
 </body>
 </html>
