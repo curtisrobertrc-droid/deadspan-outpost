@@ -236,10 +236,21 @@ button:focus-visible{outline:2px solid #ffd36b;outline-offset:2px}
 .iconbtn,#btnSound{width:40px;height:40px;padding:0;display:inline-flex;align-items:center;justify-content:center;border-radius:14px;font-size:18px;text-decoration:none}
 .iconbtn.off{filter:grayscale(1) brightness(.75)}
 #btnFxHud{width:calc(34px * var(--ui));height:calc(34px * var(--ui));padding:0;pointer-events:auto;flex:none;font-size:calc(16px * var(--ui));border-radius:calc(12px * var(--ui))}
-.hbar{gap:8px}
-.hudright{display:flex;align-items:center;gap:6px;flex:none}
-.lvlpill{min-width:0}
-.lvlpill b{font-weight:900;white-space:nowrap}
+#btnSpeed{width:calc(40px * var(--ui));height:calc(34px * var(--ui));min-width:36px;min-height:32px;padding:0;pointer-events:auto;flex:none;display:inline-flex;align-items:center;justify-content:center;font-size:calc(13px * var(--ui));line-height:1;letter-spacing:0;border-radius:calc(12px * var(--ui));white-space:nowrap}
+#btnSpeed.fast{background:linear-gradient(#fff6c8 0%,#ffd24a 46%,#f0a400 54%,#ffc21a 100%);color:#2a1600;text-shadow:0 1px 0 rgba(255,255,255,.65);box-shadow:inset 0 2px 0 rgba(255,255,255,.8),0 3px 0 #0a0f18,0 0 0 2px #ffe7a0}
+.hbar{gap:8px;container-type:inline-size}
+.hudright{display:flex;align-items:center;gap:6px;flex:none;flex-wrap:nowrap}
+.hudright>*{flex:none}
+.lvlpill{min-width:0;overflow:hidden}
+.lvlpill b{font-weight:900;white-space:nowrap;display:block;overflow:hidden;text-overflow:ellipsis;max-width:100%}
+@container (max-width: 400px){
+  .lvlpill{font-size:13px;padding:3px 9px}
+  .hudright{gap:4px}
+  .coinpill img{width:18px;height:18px}
+  #hud #btnPause{width:40px;min-width:40px;height:40px;min-height:40px}
+  #hud #btnFxHud{width:32px;height:32px}
+  #hud #btnSpeed{width:36px;min-width:36px;height:32px;font-size:12px}
+}
 .meters{width:100%;max-width:min(420px,100%);display:flex;gap:6px;margin-top:6px}
 .meter{flex:1;min-width:0;display:grid;grid-template-columns:auto 1fr auto;align-items:center;gap:6px;background:linear-gradient(#1c2840ee,#101826ee);border:2px solid #0a0f18;border-radius:11px;padding:4px 8px;box-shadow:inset 0 1px 0 rgba(255,255,255,.14)}
 .meter.wave{grid-template-columns:auto 1fr}
