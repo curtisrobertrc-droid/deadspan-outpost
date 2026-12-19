@@ -272,6 +272,25 @@ export class Game {
     this.addShake(3 + lv * 0.7, p.x); this.punch(0.055); SFX.gateGood(); haptic(lv >= 5 ? 'heavy' : 'medium');
     !SIM && this.hooks.onMerge && this.hooks.onMerge(lv);
   }
+  // Lowest tier still under the cap. The smaller slot index sits closer to the wall, so it receives the merge.
+  lowestPair() {
+    const first = new Map();
+    let lv = 0, to = -1, from = -1;
+    for (let i = 0; i < this.slots.length; i++) {
+      const s = this.slots[i];
+      if (!s || s.lv >= MAXLV) continue;
+      if (!first.has(s.lv)) { first.set(s.lv, i); continue; }
+      if (!lv || s.lv < lv) { lv = s.lv; to = first.get(s.lv); from = i; }
+    }
+    return lv ? { lv, from, to } : null;
+  }
+  mergeLowest() {
+    if (this.state !== 'play' || this.drag) return false;
+    const pair = this.lowestPair();
+    if (!pair) { haptic('warning'); return false; }
+    this.merge(pair.from, pair.to);
+    return true;
+  }
   comboMult() { return 1 + Math.min(2, Math.floor(this.combo / 10) * 0.25); }
 
   // ---------- waves ----------

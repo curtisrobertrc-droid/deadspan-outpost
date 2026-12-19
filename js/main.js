@@ -6,7 +6,7 @@ import { Ads } from './ads.js?v4';
 import { Payments } from './payments.js?v4';
 import { setSound, setVolume, setAdMute, unlockAudio, SFX } from './audio.js?v4';
 import { ensureMusic, syncMood } from './music.js?v1';
-import { Game, fmt, nightInfo, PERKS, TIERS } from './game.js?v24';
+import { Game, fmt, nightInfo, PERKS, TIERS } from './game.js?v25';
 import { createBoard, platformFrom, arcadeFrame, runScore, readNick, writeNick, nicknameFromLists, isListedNickname, postArcadeScore } from './leaderboard.js?v2';
 import { loadAssets } from './assets.js?v7';
 import { createMeta } from './meta.js?v14';
@@ -182,6 +182,7 @@ game = new Game($('#cv'), {
     const c = g.deployCost(), full = !g.empty().length; const b = $('#btnDeploy');
     b.classList.toggle('no', g.scrap < c || full);
     $('#deployCost').textContent = full ? 'GRID FULL: DRAG TO MERGE' : `🔩 ${c} scrap`;
+    paintMerge(g);
     coachTick(g);
   },
   onWave: (w, n, boss) => {
@@ -1068,7 +1069,43 @@ $('#btnDailyScore').onclick = () => beginDaily(false);
 $('#btnDailyPractice').onclick = () => beginDaily(true);
 $('#btnDailyBoard').onclick = () => openDailyBoard();
 $('#btnDailyBack').onclick = () => { refresh(); show('menu'); };
-$('#btnDeploy').onclick = () => { if (game.deploy()) { const b = $('#btnDeploy'); b.classList.remove('pop'); void b.offsetWidth; b.classList.add('pop'); } };
+function paintMerge(g) {
+  const b = $('#btnMerge'); if (!b || !g) return;
+  const pair = g.lowestPair();
+  const ready = !!pair;
+  b.classList.toggle('no', !ready);
+  b.setAttribute('aria-disabled', ready ? 'false' : 'true');
+  const hint = $('#mergeHint');
+  if (hint) hint.textContent = ready ? `Lv${pair.lv} → Lv${pair.lv + 1}` : 'No pair';
+}
+function popBtn(id) {
+  const b = $(id); if (!b) return;
+  b.classList.remove('pop'); void b.offsetWidth; b.classList.add('pop');
+}
+function tapDeploy() {
+  if (!game || !game.deploy()) return false;
+  popBtn('#btnDeploy');
+  return true;
+}
+function tapMerge() {
+  if (!game || !game.mergeLowest()) return false;
+  popBtn('#btnMerge');
+  paintMerge(game);
+  return true;
+}
+function battleHotkey(e) {
+  if (e.metaKey || e.ctrlKey || e.altKey) return false;
+  const t = e.target;
+  if (t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.tagName === 'SELECT' || t.isContentEditable)) return false;
+  if (!game || game.state !== 'play' || game.over) return false;
+  if (!$('#hud').classList.contains('on')) return false;
+  if ($('#pauseOv').classList.contains('on')) return false;
+  if (document.querySelector('.modal.on')) return false;
+  if ($('#result').classList.contains('on') || $('#nightResult').classList.contains('on')) return false;
+  return true;
+}
+$('#btnDeploy').onclick = () => { tapDeploy(); };
+$('#btnMerge').onclick = () => { tapMerge(); };
 $('#btnShop').onclick = () => { refresh(); $('#shop').classList.add('on'); };
 $('#btnDaily').onclick = openDaily;
 $('#btnInvite').onclick = () => { if (!ARCADE) openInvite(); };
@@ -1097,6 +1134,13 @@ window.addEventListener('keydown', e => {
   if ((e.key === 'f' || e.key === 'F') && !typing && !e.repeat && !e.metaKey && !e.ctrlKey && !e.altKey) {
     e.preventDefault();
     toggleSpeed();
+    return;
+  }
+  const mergeKey = e.key === 'm' || e.key === 'M';
+  const deployKey = e.key === 'd' || e.key === 'D' || e.key === ' ';
+  if ((mergeKey || deployKey) && battleHotkey(e)) {
+    if (e.key === ' ') e.preventDefault();
+    if (!e.repeat) { if (mergeKey) tapMerge(); else tapDeploy(); }
     return;
   }
   if (e.key !== 'Escape' && e.key !== 'p' && e.key !== 'P') return;

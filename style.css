@@ -58,10 +58,10 @@ h3{margin:8px 0 0;font-size:14px;opacity:.7}
 .fakead{position:fixed;inset:0;background:#000;display:flex;align-items:center;justify-content:center;z-index:50;font-size:28px;font-weight:900;text-align:center}
 .logo{font-size:52px}
 .logo .sub{display:block;font-size:20px;letter-spacing:6px;color:#facc15;text-align:center;margin-top:4px;text-shadow:0 3px 0 #000}
-#hud .dock{position:absolute;bottom:calc(14px * var(--ui));left:0;right:0;display:flex;justify-content:center;gap:calc(10px * var(--ui));pointer-events:auto}
+#hud .dock{position:absolute;bottom:calc(14px * var(--ui));left:calc(8px * var(--ui));right:calc(8px * var(--ui));display:flex;justify-content:center;align-items:stretch;gap:calc(8px * var(--ui));pointer-events:auto}
 #btnDeploy{font-size:20px;padding:14px 26px;background:linear-gradient(#facc15,#d69e00);color:#1b1500;box-shadow:0 5px 0 #7a5c00;min-width:210px}
-#btnDeploy small{display:block;font-size:12px;font-weight:800;opacity:.8}
-#btnDeploy.no{filter:grayscale(.8);opacity:.6}
+#btnDeploy small,#btnMerge small{display:block;font-size:12px;font-weight:800;opacity:.8}
+#btnDeploy.no,#btnMerge.no{filter:grayscale(.8);opacity:.6}
 .scrap{color:#facc15}
 #waveBanner{position:absolute;top:20%;left:0;right:0;text-align:center;font-weight:900;pointer-events:none;z-index:6}
 #waveBanner small{display:block;font-size:15px;color:#ffe7a8;font-weight:700}
@@ -110,6 +110,8 @@ h1.win{color:#9cf05a}h1.lose{color:#ff6b5a}
 #hudBar{background:linear-gradient(#c6ff7a,#5fb52a)}
 .more{background:linear-gradient(rgba(36,50,79,.92),rgba(18,26,44,.92));border:3px solid #0a0f18}
 #btnDeploy{background:linear-gradient(#ffe27a 0%,#facc15 48%,#e0a800 52%,#f0b800 100%);color:#2a1a00;text-shadow:0 1px 0 rgba(255,255,255,.4);box-shadow:inset 0 4px 0 rgba(255,255,255,.55),inset 0 -4px 0 rgba(0,0,0,.18),0 6px 0 #0a0f18,0 10px 18px rgba(0,0,0,.45);border-radius:20px}
+#btnMerge{background:linear-gradient(#d8ff9e 0%,#8be04e 46%,#46a814 52%,#67c428 100%);color:#142408;text-shadow:0 1px 0 rgba(255,255,255,.45);box-shadow:inset 0 4px 0 rgba(255,255,255,.55),inset 0 -4px 0 rgba(0,0,0,.18),0 6px 0 #0a0f18,0 10px 18px rgba(0,0,0,.45);border-radius:20px}
+#btnMerge:not(.no){box-shadow:inset 0 4px 0 rgba(255,255,255,.62),inset 0 -4px 0 rgba(0,0,0,.16),0 6px 0 #0a0f18,0 0 0 2px rgba(226,255,170,.7),0 0 18px rgba(120,220,64,.9)}
 .logo .sub{-webkit-text-stroke:0;color:#ffd84a;background:none;-webkit-text-fill-color:#ffd84a;text-shadow:0 3px 0 #10131c}
 .perk{background:linear-gradient(#34466d,#25324f);border:3px solid #0a0f18;box-shadow:inset 0 2px 0 rgba(255,255,255,.12),0 4px 0 #0a0f18}
 #waveBanner b{-webkit-text-stroke:2px #0a0f18;paint-order:stroke fill;font-size:calc(34px * var(--ui));letter-spacing:1px}
@@ -177,8 +179,10 @@ button.share{width:100%}
 
 /* HUD tracks the playfield scale so the deploy button stays below the turrets when the portrait
    game is letterboxed into a short or landscape iframe. --ui is css-px per game-px, capped at 1. */
-#btnDeploy{font-size:calc(20px * var(--ui));padding:calc(12px * var(--ui)) calc(22px * var(--ui));min-width:calc(190px * var(--ui));border-radius:calc(20px * var(--ui))}
-#btnDeploy small{font-size:calc(12px * var(--ui))}
+#btnDeploy,#btnMerge{font-size:calc(16px * var(--ui));padding:calc(10px * var(--ui)) calc(12px * var(--ui));border-radius:calc(20px * var(--ui));line-height:1.05;white-space:nowrap;min-width:0}
+#btnDeploy{flex:1 1 calc(168px * var(--ui));max-width:calc(196px * var(--ui))}
+#btnMerge{flex:1 1 calc(112px * var(--ui));max-width:calc(140px * var(--ui))}
+#btnDeploy small,#btnMerge small{font-size:calc(11px * var(--ui));letter-spacing:0;white-space:nowrap}
 .hbar{max-width:min(420px, 100%)}
 .pill{font-size:calc(15px * var(--ui));padding:calc(4px * var(--ui)) calc(12px * var(--ui)) calc(4px * var(--ui)) calc(8px * var(--ui))}
 #hud{padding:calc(8px * var(--ui)) 12px 12px}
@@ -335,7 +339,7 @@ button.dailyentry small{font-size:11px;font-weight:800;letter-spacing:.2px;opaci
 .coachcard b{display:block;font-size:16px}
 .coachcard p{margin:4px 0 0;font-size:13px;font-weight:700;opacity:.92}
 #btnDeploy.hint{animation:pulse .9s ease-in-out infinite}
-#btnDeploy.pop{animation:deployPop .22s ease-out}
+#btnDeploy.pop,#btnMerge.pop{animation:deployPop .22s ease-out}
 @keyframes deployPop{50%{transform:scale(1.06)}}
 #btnPause{width:calc(44px * var(--ui));height:calc(44px * var(--ui));min-width:44px;min-height:44px;padding:0;pointer-events:auto;flex:none;font-size:calc(16px * var(--ui));border-radius:calc(12px * var(--ui))}
 #pauseOv{background:rgba(8,12,24,.72)}
